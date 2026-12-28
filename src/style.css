@@ -227,7 +227,7 @@ body.loading #frame { background: none; }
   #flight-names { display: none; }
   #play { width: 32px; height: 32px; }
   #strip { height: 32px; }
-  #panel { grid-row: auto; grid-column: auto; max-height: 40dvh; padding: 16px; }
+  #panel { grid-row: auto; grid-column: auto; height: 42dvh; padding: 16px; }
   #about { padding-top: 12px; }
 }
 
