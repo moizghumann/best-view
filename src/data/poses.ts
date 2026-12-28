@@ -12,6 +12,10 @@ export interface PosesFile {
     /** PLY point clouds in world axes: the tower itself, and everything around it. */
     tower: string;
     surroundings: string;
+    /** The textured 3D model as a GLB, in the same axes and with the same zero. */
+    mesh?: string;
+    /** The same model as a zipped OBJ, to download. */
+    download?: string;
   };
   photos: {
     id: string;
@@ -100,6 +104,8 @@ export function parsePoses(raw: unknown): Tower {
     model: raw.model ? {
       tower: text(raw.model.tower, 'model tower'),
       surroundings: text(raw.model.surroundings, 'model surroundings'),
+      ...(raw.model.mesh !== undefined && { mesh: text(raw.model.mesh, 'model mesh') }),
+      ...(raw.model.download !== undefined && { download: text(raw.model.download, 'model download') }),
     } : null,
     photos: raw.photos.map(parsePhoto),
   };

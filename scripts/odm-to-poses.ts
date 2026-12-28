@@ -1,10 +1,12 @@
 /**
  * Reads the reconstruction that scripts/reconstruct.sh made and writes poses-odm.json, tower.ply
- * and surroundings.ply into public/tower, beside the poses.json made from the same photos.
+ * and surroundings.ply into public/tower, beside the poses.json made from the same photos. Also
+ * writes photos-odm/: the photos with the lens distortion removed, 2000 px wide.
  * Usage: odm-to-poses.ts [project] [cloud], with the names used in data/odm.
  */
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import sharp from 'sharp';
 import { posesFromOdm, readShots, worldPoint, type Reconstruction } from '../src/data/odmPoses.ts';
 import { readPly, writePly } from '../src/data/ply.ts';
 import type { PosesFile } from '../src/data/poses.ts';
@@ -40,6 +42,11 @@ const { tower, surroundings } = splitCloud(cloud, center, REACH, LIMITS);
 await writeFile(`${out}tower.ply`, writePly(tower));
 await writeFile(`${out}surroundings.ply`, writePly(surroundings));
 await writeFile(`${out}poses-odm.json`, `${JSON.stringify(poses, null, 2)}\n`);
+
+await mkdir(`${out}photos-odm`, { recursive: true });
+await Promise.all(poses.photos.map(({ id, full }) =>
+  sharp(`${odm}opensfm/undistorted/images/${id}.JPG.tif`)
+    .resize(2000).jpeg({ quality: 84 }).toFile(out + full)));
 
 console.log(`Placed ${poses.photos.length} photos`);
 console.log(`Tower: ${(top - ground).toFixed(1)} m, centre ${center.map((v) => v.toFixed(2)).join(', ')}`);

@@ -55,8 +55,9 @@ function bearing(quaternion: Quaternion): number {
 }
 
 /**
- * Builds `poses.json` from a reconstruction. Names, images and flights come from `dji`, the file
- * made from the same photos. `ground` is how high the ground is in the reconstruction. Photos the reconstruction could not place are left out.
+ * Builds `poses.json` from a reconstruction. Names, thumbnails and flights come from `dji`, the file
+ * made from the same photos. `ground` is how high the ground is in the reconstruction. Photos the reconstruction could not place are left out. The full
+ * images are the ones with the lens distortion removed, so that they match the model exactly.
  */
 export function posesFromOdm(
   shots: OdmShot[], ground: number, dji: PosesFile, orbitFlights: number[],
@@ -87,6 +88,6 @@ export function posesFromOdm(
     },
     model,
     photos: placed.map(({ photo, position, quaternion, vfov }) =>
-      ({ ...photo, position, quaternion: quaternion.toArray(), vfov })),
+      ({ ...photo, full: `photos-odm/${photo.id}.jpg`, position, quaternion: quaternion.toArray(), vfov })),
   };
 }
