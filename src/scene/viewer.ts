@@ -3,13 +3,14 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { Photo, Tower } from '../data/poses.ts';
 import type { View } from '../match/picker.ts';
 import type { Solid } from '../match/solid.ts';
+import { pointUnder } from '../match/nearest.ts';
 import { findTarget } from '../match/target.ts';
 import { Captures } from './captures.ts';
 import { CloudView, solidOf, type Clouds } from './cloud.ts';
 import { aimPoint, fittedFov, flightPath } from './framing.ts';
-import { lampOf, makeLook, NO_LAMP, type Look } from './look.ts';
+import { lampOf, makeLook, NO_LAMP, NO_MODEL, type Look } from './look.ts';
 import { loadMesh } from './mesh.ts';
-import { Pipeline } from './pipeline.ts';
+import { Pipeline, type Shift } from './pipeline.ts';
 
 const SETTLE_MS = 150;
 const FLIGHT_MS = 1400;
@@ -18,8 +19,15 @@ const LAMP_MS = 450;
 const GLIDE_MS = 130;
 /** How closely the view follows the drone along a flight. */
 const FOLLOW_MS = 900;
+/** Wider softens the background more. */
+const LENS = 0.005;
+/** How close to a point a click has to be. */
+const CLICK_PIXELS = 5;
 /** How long the scene takes to appear, in seconds. */
 const REVEAL = 4.6;
+/** The model takes over from the points from this height up, this many metres a second. */
+const LOWEST = -12;
+const MODEL_SPEED = 42;
 /** Slower than this and moving views are drawn with fewer points. */
 const SLOW_FRAME_MS = 24;
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -34,6 +42,8 @@ interface Events {
   /** A photo in the capture layer was double-clicked. */
   onOpen(photo: Photo): void;
   onHover(photo: Photo | null, x: number, y: number): void;
+  /** A point of the scene was clicked while measuring. */
+  onPoint(point: Vector3): void;
 }
 
 export class Viewer {
@@ -48,6 +58,9 @@ export class Viewer {
   private readonly controls: OrbitControls;
   private readonly cloud: CloudView;
   private readonly solid: Solid;
+  private readonly points: Float32Array[];
+  /** Clicks pick points instead of moving the view. */
+  measuring = false;
   private readonly look: Look;
   private readonly captures: Captures;
   /** The photo whose frame the stage is sized to hold. */
@@ -61,11 +74,16 @@ export class Viewer {
   private movedAt = 0;
   private lastTick = 0;
   private readonly lastEye = new Vector3();
+  private readonly lastTurn = new Quaternion();
+  /** Metres to what the view is aimed at, and how wide the lens is for each of them. */
+  private focus = 50;
+  private lens = LENS;
   private readonly lastAim = new Vector3();
   private flight: ((now: number) => void) | null = null;
   /** Where the drone is along a flight being played, and whether the view goes with it. */
   private ride: { eye: Vector3; aim: Vector3; follow: boolean } | null = null;
-  private shape: Promise<Group> | null = null;
+  private model: Promise<Group> | null = null;
+  private wantsModel = false;
 
   /** `canvas` fills the window. `stage` is the part of it the panel leaves free. */
   constructor(canvas: HTMLCanvasElement, stage: HTMLElement, tower: Tower, clouds: Clouds, events: Events) {
@@ -79,6 +97,7 @@ export class Viewer {
     this.look = makeLook(tower.center, tower.height);
     this.cloud = new CloudView(clouds, this.look);
     this.solid = solidOf(clouds);
+    this.points = [clouds.tower.xyz, clouds.surroundings.xyz];
     this.scene.add(this.cloud.group);
     this.captures = new Captures(tower.photos, this.pipeline, () => { this.dirty = true; });
     this.over.add(this.captures.group);
@@ -104,6 +123,12 @@ export class Viewer {
   /** Whether something stands between where a photo was taken and a point. */
   readonly hides = (photo: Photo, target: Vector3) => this.solid.hides(photo.position, target);
 
+  /** Where a point falls in the window, or null when it is behind the view. */
+  readonly project = (point: Vector3) => {
+    const at = point.clone().project(this.camera);
+    return at.z > 1 ? null : { x: (at.x + 1) / 2 * innerWidth, y: (1 - at.y) / 2 * innerHeight };
+  };
+
   get pointCount() { return this.cloud.count; }
 
   showCaptures(visible: boolean) {
@@ -123,13 +148,21 @@ export class Viewer {
     this.lampSince = performance.now();
   }
 
+  /** Keeps everything sharp, to compare the scene with a photo. */
+  setSharp(sharp: boolean) {
+    this.lens = sharp ? 0 : LENS;
+    this.dirty = true;
+  }
+
   /** Points, or the textured model, which is loaded the first time it is asked for. */
   async showMesh(url: string | null) {
-    if (url) this.shape ??= loadMesh(url, this.look);
-    const mesh = await this.shape;
-    if (mesh) mesh.visible = url !== null;
-    if (mesh && !mesh.parent) this.scene.add(mesh);
-    this.cloud.group.visible = url === null;
+    this.wantsModel = url !== null;
+    if (url) this.model ??= loadMesh(url, this.look);
+    const model = await this.model;
+    if (!model) return;
+    if (!model.parent) this.scene.add(model);
+    const { modelFront } = this.look;
+    if (modelFront.value === NO_MODEL) modelFront.value = LOWEST;
     this.dirty = true;
   }
 
@@ -250,7 +283,8 @@ export class Viewer {
       this.captures.hideNear(position);
       this.dirty = true;
     }
-    this.animate(now);
+    this.lastTurn.copy(this.camera.quaternion);
+    this.animate(now, passed);
     // Ignore the last crawl of the easing, which nobody can see.
     if (this.flight || moved > position.distanceTo(aim) * 5e-4) {
       this.movedAt = now;
@@ -259,7 +293,9 @@ export class Viewer {
     if (moved > 0) this.events.onMove(...this.seen());
     if (!this.settled && now - this.movedAt > SETTLE_MS) {
       this.settled = true;
-      this.events.onSettle(...this.seen());
+      const [view, target] = this.seen();
+      this.focus = target?.distanceTo(position) ?? position.distanceTo(aim);
+      this.events.onSettle(view, target);
     }
 
     const moving = !this.settled;
@@ -271,14 +307,22 @@ export class Viewer {
       const ratio = this.renderer.getPixelRatio();
       this.cloud.thin(moving ? this.share : 1);
       this.cloud.scale(innerHeight * ratio / 2 / Math.tan(MathUtils.degToRad(this.camera.fov) / 2), ratio);
-      this.pipeline.render(this.scene, this.over, this.camera, !this.dirty, (x, y) => this.aimCanvas(x, y));
+      this.pipeline.render(this.scene, this.over, this.camera, !this.dirty, this.shift);
       this.dirty = false;
     }
   }
 
-  /** Steps the opening and the change of lamp. */
-  private animate(now: number) {
-    const { reveal, lampMix } = this.look;
+  /** Steps the opening, the change of lamp, and the change between points and model. */
+  private animate(now: number, passed: number) {
+    const { reveal, lampMix, modelFront } = this.look;
+    if (modelFront.value !== NO_MODEL) {
+      const end = this.wantsModel ? this.tower.height + 12 : LOWEST;
+      const step = calm() ? Infinity : Math.min(passed, 100) / 1000 * MODEL_SPEED;
+      const left = end - modelFront.value;
+      modelFront.value += Math.sign(left) * Math.min(Math.abs(left), step);
+      if (left) this.dirty = true;
+      else if (!this.wantsModel) modelFront.value = NO_MODEL;
+    }
     if (reveal.value < 10) {
       this.bornAt ||= now;
       reveal.value = (now - this.bornAt) / 1000;
@@ -297,6 +341,25 @@ export class Viewer {
       { position: this.camera.position.clone(), vfov: MathUtils.degToRad(this.fov().stage) },
       findTarget(this.camera.position, direction, this.solid, center, height)];
   }
+
+  /**
+   * Moves the eye across a small lens while the view stands still. Averaged together, what the view
+   * is aimed at stays sharp and what lies far in front or behind softens, as with a real camera.
+   */
+  private readonly shift: Shift = (x, y, lensX, lensY) => {
+    this.aimCanvas(x, y);
+    const { camera, focus } = this;
+    camera.position.copy(this.lastEye);
+    camera.quaternion.copy(this.lastTurn);
+    if ((lensX || lensY) && this.lens) {
+      const [right, up, ahead] = [new Vector3(), new Vector3(), new Vector3()];
+      camera.matrixWorld.extractBasis(right, up, ahead);
+      const sharp = this.lastEye.clone().addScaledVector(ahead, -focus);
+      camera.position.addScaledVector(right, lensX * focus * this.lens).addScaledVector(up, lensY * focus * this.lens);
+      camera.lookAt(sharp);
+    }
+    camera.updateMatrixWorld();
+  };
 
   /** Puts the middle of the view in the middle of the stage, plus a part of a pixel. */
   private aimCanvas(x: number, y: number) {
@@ -334,6 +397,14 @@ export class Viewer {
     };
     canvas.addEventListener('pointermove', (e) => hover(e.buttons ? null : this.captures.pick(aim(e)), e));
     canvas.addEventListener('pointerleave', (e) => hover(null, e));
+    let [downX, downY] = [0, 0];
+    canvas.addEventListener('pointerdown', (e) => { [downX, downY] = [e.clientX, e.clientY]; });
+    canvas.addEventListener('click', (e) => {
+      if (!this.measuring || Math.hypot(e.clientX - downX, e.clientY - downY) > 4) return;
+      const metresPerPixel = 2 * Math.tan(MathUtils.degToRad(this.camera.fov) / 2) / innerHeight;
+      const point = pointUnder(aim(e).ray, this.points, metresPerPixel * CLICK_PIXELS);
+      if (point) this.events.onPoint(point);
+    });
     canvas.addEventListener('dblclick', (e) => {
       const photo = this.captures.pick(aim(e));
       if (photo) {
@@ -341,7 +412,7 @@ export class Viewer {
         return;
       }
       const point = this.solid.cast(raycaster.ray.origin, raycaster.ray.direction);
-      if (point) {
+      if (point && !this.measuring) {
         this.events.onGrab();
         this.lookAt(point);
       }

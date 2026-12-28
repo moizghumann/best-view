@@ -21,11 +21,19 @@ and then:
 
 `tower` in place of `full` uses fewer photos and is done in an hour or two.
 
-The app then shows the real tower, with a switch back to the stand-in. "Lay it over the 3D view"
+The app then shows the real tower. "Lay over 3D"
 puts a photo on top of the tower from where it was taken, to check that the two line up.
 
 The app reads only `poses.json` or `poses-odm.json` in `public/tower`, and the files they name.
 The format is `PosesFile` in `src/data/poses.ts`. To serve them from somewhere else, set `VITE_TOWER_URL`.
+
+In the viewer, the matching photo works as a lamp: what it shows keeps its colours in 3D and the rest
+is grey. Double-click anything to look closer. Keys: F flies to the photo, O lays it over the 3D view, left and
+right open the photos taken before and after it, space plays the flights, L turns the photo light on and
+off, M measures between two clicks, and Escape goes back to the best match.
+
+While developing, `?data=/another-folder` reads a different tower from `public`, and
+`?tower=stand-in` shows the stand-in.
 
 - `src/data`: the `poses.json` format, and the conversions from DJI and OpenDroneMap
 - `src/match`: what the view is aimed at, and which photo shows it best

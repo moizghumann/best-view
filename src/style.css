@@ -9,7 +9,7 @@
   --edge: 1.5rem;
   --radius: 4px;
   --serif: Georgia, 'Gelasio', 'Times New Roman', serif;
-  font: 400 0.8125rem/1.6 'Inter Variable', system-ui, sans-serif;
+  font: 400 clamp(0.8125rem, 0.7rem + 0.16vw, 0.9375rem)/1.6 'Inter Variable', system-ui, sans-serif;
   color: var(--text);
   background: #000;
   color-scheme: dark;
@@ -29,6 +29,8 @@ body {
 
 #canvas { position: fixed; inset: 0; width: 100vw; height: 100dvh; display: block; outline: none; touch-action: none; }
 #stage { position: relative; pointer-events: none; }
+/* Keeps the words along the bottom readable over a bright scene. */
+#stage::after { content: ''; position: fixed; inset: auto 0 0; height: 11rem; background: linear-gradient(transparent, rgb(0 0 0 / 0.8)); }
 
 h1, h2, h3 { margin: 0; font-weight: 400; }
 h1, h2 { font-family: var(--serif); color: var(--white); }
@@ -110,6 +112,8 @@ fieldset input:focus-visible + span { outline: 2px solid #fff; outline-offset: 2
   color: var(--quiet);
   font-variant-numeric: tabular-nums;
 }
+#facts a { color: var(--text); text-underline-offset: 0.2em; text-decoration-color: rgb(255 255 255 / 0.4); }
+#facts a:hover { text-decoration-color: #fff; }
 #facts b { font-weight: 400; color: var(--text); margin-right: 0.35rem; }
 
 /* Fills the stage the way the photo's own frame does, so the two line up. */
@@ -140,6 +144,25 @@ fieldset input:focus-visible + span { outline: 2px solid #fff; outline-offset: 2
 #link { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
 #link line { stroke: #fff; stroke-width: 1; stroke-opacity: 0.55; }
 #link:not(.shown) { visibility: hidden; }
+
+#ruler { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#ruler line { stroke: #fff; stroke-width: 1.5; }
+#ruler circle { fill: #fff; stroke: #000; stroke-width: 2; }
+#length {
+  position: fixed;
+  top: 0;
+  left: 1rem;
+  margin: 0;
+  padding: 0.3rem 0.65rem 0.4rem;
+  border-radius: var(--radius);
+  background: var(--white);
+  color: #444;
+  line-height: 1.35;
+  white-space: nowrap;
+  pointer-events: none;
+}
+#length b { display: block; font: 1.25rem/1.3 var(--serif); color: #000; }
+body.measuring #canvas { cursor: crosshair; }
 
 #hint {
   position: fixed;
@@ -195,7 +218,7 @@ fieldset input:focus-visible + span { outline: 2px solid #fff; outline-offset: 2
 }
 
 #about { padding-top: 1.75rem; }
-h2 { font-size: 1.75rem; line-height: 1.2; text-wrap: balance; }
+h2 { font-size: clamp(1.625rem, 1rem + 0.9vw, 2.25rem); line-height: 1.2; text-wrap: balance; }
 dl { margin: 0.85rem 0 1.5rem; display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; }
 dl div { display: flex; gap: 0.35rem; white-space: nowrap; }
 dt { color: var(--quiet); }

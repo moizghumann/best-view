@@ -65,8 +65,8 @@ const VERTEX = /* glsl */`
     gl_Position = projectionMatrix * seen;
     float sparse = isTower > 0.5 ? 1.0 : 1.0 + distance(position.xz, center.xz) / 110.0;
     gl_PointSize = clamp(width * sparse * swell * perMetre / -seen.z, widthLimits.x, widthLimits.y);
-    if (shown <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-    vColor = lookAt(toLinear(paint.rgb), position, isTower) * mix(2.2, 1.0, shown) * shown;
+    if (shown <= 0.0 || replaced(position)) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    vColor = lookAt(toLinear(paint.rgb), position, isTower) * mix(2.2, 1.0, shown) * shown + edge(position);
   }
 `;
 

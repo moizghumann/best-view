@@ -1,6 +1,6 @@
 import type { Photo } from './data/poses.ts';
 
-const MOST = 12;
+const MOST = 16;
 
 /** One photo over the whole window. Scroll or pinch to zoom in on a spot, drag to move. */
 export class Zoom {
@@ -37,10 +37,19 @@ export class Zoom {
 
   open(photo: Photo, words: string) {
     this.image.src = photo.full;
+    if (photo.original) void this.sharpen(photo.original, photo.full);
     this.image.alt = words;
     this.dialog.querySelector('p')!.textContent = words;
     this.reset();
     this.dialog.showModal();
+  }
+
+  /** Swaps in the photo as the drone saved it, once it is ready to draw. */
+  private async sharpen(original: string, shown: string) {
+    const loader = new Image();
+    loader.src = original;
+    if (!await loader.decode().then(() => true, () => false)) return;
+    if (this.dialog.open && this.image.src.endsWith(shown)) this.image.src = original;
   }
 
   private zoomAt(clientX: number, clientY: number, by: number) {

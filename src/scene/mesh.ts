@@ -1,4 +1,4 @@
-import { DoubleSide, Group, Mesh, ShaderMaterial, SRGBColorSpace, type MeshStandardMaterial, type Texture } from 'three';
+import { Box3, DoubleSide, Group, Mesh, ShaderMaterial, SRGBColorSpace, type MeshStandardMaterial, type Texture } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { LOOK_GLSL, type Look } from './look.ts';
 
@@ -22,9 +22,10 @@ const material = (map: Texture | null, look: Look) => new ShaderMaterial({
     varying vec2 vUv;
     varying vec3 vWorld;
     void main() {
+      if (!replaced(vWorld)) discard;
       vec3 color = mix(texture2D(map, vUv).rgb, vec3(0.35), plain);
       float onTower = 1.0 - smoothstep(6.0, 9.0, distance(vWorld.xz, center.xz));
-      gl_FragColor = vec4(lookAt(color, vWorld, onTower * smoothstep(1.5, 3.0, vWorld.y)), 1.0);
+      gl_FragColor = vec4(lookAt(color, vWorld, onTower * smoothstep(1.5, 3.0, vWorld.y)) + edge(vWorld), 1.0);
     }`,
 });
 
@@ -36,6 +37,9 @@ export async function loadMesh(url: string, look: Look): Promise<Group> {
     const { map } = part.material as MeshStandardMaterial;
     if (map) map.colorSpace = SRGBColorSpace;
     part.material = material(map, look);
+    part.frustumCulled = false;
   });
+  const { min, max } = new Box3().setFromObject(scene);
+  look.modelReach.value = Math.min(max.x - min.x, max.z - min.z) / 2;
   return scene;
 }

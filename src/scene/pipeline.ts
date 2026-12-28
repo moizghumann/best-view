@@ -7,6 +7,9 @@ import {
 /** Still frames averaged into one, each shifted by part of a pixel. */
 const SAMPLES = 32;
 
+/** Called with parts of a pixel, then parts of the lens. */
+export type Shift = (x: number, y: number, lensX: number, lensY: number) => void;
+
 const VERTEX = /* glsl */`
   varying vec2 vUv;
   void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
@@ -132,18 +135,27 @@ export class Pipeline {
     this.samples = 0;
   }
 
+  /** Where on the lens, from -1 to 1 each way, the next frame is seen from. The middle comes first. */
+  private get onLens(): [number, number] {
+    if (this.samples < 2) return [0, 0];
+    const [r, a] = [Math.sqrt(halton(this.samples, 5)), halton(this.samples, 7) * 2 * Math.PI];
+    return [r * Math.cos(a), r * Math.sin(a)];
+  }
+
   /** Whether standing still would still improve the picture. */
   get unfinished() { return this.samples < SAMPLES; }
 
   /**
    * Draws one frame. `still` adds to the frames before it; otherwise it starts over. `shift` moves
-   * the picture by a part of a pixel.
+   * the picture by a part of a pixel and the eye by a part of the lens.
    */
-  render(solid: Scene, over: Scene, camera: PerspectiveCamera, still: boolean, shift: (x: number, y: number) => void) {
+  render(solid: Scene, over: Scene, camera: PerspectiveCamera, still: boolean, shift: Shift) {
     const { renderer } = this;
     if (!still) this.samples = 0;
     this.samples++;
-    shift(this.samples > 1 ? halton(this.samples, 2) - 0.5 : 0, this.samples > 1 ? halton(this.samples, 3) - 0.5 : 0);
+    shift(
+      this.samples > 1 ? halton(this.samples, 2) - 0.5 : 0,
+      this.samples > 1 ? halton(this.samples, 3) - 0.5 : 0, ...this.onLens);
 
     renderer.setRenderTarget(this.solid);
     renderer.clear();
@@ -165,7 +177,7 @@ export class Pipeline {
     this.show.material.uniforms.picture!.value = this.kept.texture;
     renderer.setRenderTarget(null);
     this.draw(this.show);
-    shift(0, 0);
+    shift(0, 0, 0, 0);
   }
 
   private draw(quad: Mesh) {

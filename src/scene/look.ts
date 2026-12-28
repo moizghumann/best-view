@@ -17,7 +17,13 @@ export interface Look extends Record<string, IUniform> {
   towerHeight: IUniform<number>;
   /** Seconds since the scene began to appear. */
   reveal: IUniform<number>;
+  /** The height up to which the 3D model has replaced the points, and how far out it reaches. */
+  modelFront: IUniform<number>;
+  modelReach: IUniform<number>;
 }
+
+/** Below every point, so nothing has been replaced. */
+export const NO_MODEL = -100;
 
 /** A lamp that lights nothing. */
 export const NO_LAMP = new Matrix4().set(0, 0, 0, 9, 0, 0, 0, 9, 0, 0, 0, 0, 0, 0, 0, 1);
@@ -31,6 +37,8 @@ export function makeLook(center: Vector3, height: number): Look {
     center: { value: center },
     towerHeight: { value: height },
     reveal: { value: 0 },
+    modelFront: { value: NO_MODEL },
+    modelReach: { value: 30 },
   };
 }
 
@@ -51,6 +59,16 @@ export const LOOK_GLSL = /* glsl */`
   uniform vec3 center;
   uniform float towerHeight;
   uniform float reveal;
+  uniform float modelFront;
+  uniform float modelReach;
+
+  bool replaced(vec3 world) {
+    return world.y < modelFront && distance(world.xz, center.xz) < modelReach;
+  }
+  /** A thin bright edge where the model is taking over from the points. */
+  float edge(vec3 world) {
+    return distance(world.xz, center.xz) < modelReach ? exp(-abs(world.y - modelFront) * 3.0) * 1.5 : 0.0;
+  }
 
   float underLamp(mat4 lamp, vec3 world) {
     vec4 at = lamp * vec4(world, 1.0);

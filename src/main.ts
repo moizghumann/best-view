@@ -6,6 +6,7 @@ import { measure, otherAngles, pickBest, type View } from './match/picker.ts';
 import { describe } from './match/words.ts';
 import { Panel } from './panel.ts';
 import { loadClouds, standInClouds, type Clouds } from './scene/cloud.ts';
+import { Ruler } from './ruler.ts';
 import { Viewer } from './scene/viewer.ts';
 import { Timeline } from './timeline.ts';
 import { Zoom } from './zoom.ts';
@@ -27,6 +28,7 @@ async function readTower(name: string): Promise<Tower | null> {
   for (const photo of tower.photos) {
     photo.full = towerFileUrl(BASE, photo.full);
     photo.thumb = towerFileUrl(BASE, photo.thumb);
+    if (photo.original) photo.original = towerFileUrl(BASE, photo.original);
   }
   if (tower.model) {
     tower.model.tower = towerFileUrl(BASE, tower.model.tower);
@@ -104,6 +106,7 @@ function start(tower: Tower, clouds: Clouds) {
 
   const viewer = new Viewer(element('#canvas'), element('#stage'), tower, clouds, {
     onMove(view, target) {
+      ruler.draw();
       seen = { view, target };
       if (!panel.photo) return;
       panel.point(target && measure(panel.photo, view, target).inPhoto);
@@ -113,12 +116,14 @@ function start(tower: Tower, clouds: Clouds) {
       seen = { view, target };
       refresh();
       strength.hidden = overlay.hidden = !laid;
+      viewer.setSharp(laid !== null);
     },
     onGrab() {
       laid = null;
       strength.hidden = overlay.hidden = true;
     },
     onOpen: open,
+    onPoint(point) { ruler.add(point); },
     onHover(photo, x, y) {
       const hint = element<HTMLElement>('#hint');
       hint.hidden = !photo;
@@ -129,6 +134,8 @@ function start(tower: Tower, clouds: Clouds) {
   });
 
   if (import.meta.env.DEV) Object.assign(window, { viewer });    // for trying things in the console
+
+  const ruler = new Ruler(viewer.project);
 
   function open(photo: Photo) { held = photo; refresh(); }
 
@@ -144,6 +151,13 @@ function start(tower: Tower, clouds: Clouds) {
     fact.append(bold, name);
     return fact;
   }));
+  if (tower.model?.download) {
+    const link = document.createElement('a');
+    link.href = towerFileUrl(BASE, tower.model.download);
+    link.download = '';
+    link.textContent = 'Download OBJ';
+    element('#facts').append(link);
+  }
 
   const mesh = tower.model?.mesh;
   if (mesh) {
@@ -205,6 +219,12 @@ function start(tower: Tower, clouds: Clouds) {
     const next = panel.photo && tower.photos[tower.photos.indexOf(panel.photo) + by];
     if (next) open(next);
   };
+  const ruled = element<HTMLInputElement>('#measure');
+  ruled.addEventListener('change', () => {
+    viewer.measuring = ruled.checked;
+    document.body.classList.toggle('measuring', ruled.checked);
+    ruler.clear();
+  });
   const flights = element<HTMLInputElement>('#flights');
   const lamp = element<HTMLInputElement>('#lamp');
   const keys: Record<string, () => void> = {
@@ -214,6 +234,7 @@ function start(tower: Tower, clouds: Clouds) {
     f: () => { if (panel.photo) panel.onFly(panel.photo); },
     o: () => { if (panel.photo) panel.onLay(panel.photo); },
     l: () => lamp.click(),
+    m: () => ruled.click(),
     ' ': () => { if (!flights.checked) flights.click(); timeline.toggle(); },
   };
   addEventListener('keydown', (event) => {
