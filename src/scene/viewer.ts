@@ -1,4 +1,4 @@
-import { MathUtils, PerspectiveCamera, Raycaster, Scene, Vector2, Vector3, WebGLRenderer } from 'three';
+import { MathUtils, PerspectiveCamera, Quaternion, Raycaster, Scene, Vector2, type Group, Vector3, WebGLRenderer } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { Photo, Tower } from '../data/poses.ts';
 import type { View } from '../match/picker.ts';
@@ -8,6 +8,7 @@ import { Captures } from './captures.ts';
 import { CloudView, solidOf, type Clouds } from './cloud.ts';
 import { aimPoint, fittedFov, flightPath } from './framing.ts';
 import { lampOf, makeLook, NO_LAMP, type Look } from './look.ts';
+import { loadMesh } from './mesh.ts';
 import { Pipeline } from './pipeline.ts';
 
 const SETTLE_MS = 150;
@@ -15,6 +16,8 @@ const FLIGHT_MS = 1400;
 const LAMP_MS = 450;
 /** How quickly the view glides to a stop after a drag. */
 const GLIDE_MS = 130;
+/** How closely the view follows the drone along a flight. */
+const FOLLOW_MS = 900;
 /** How long the scene takes to appear, in seconds. */
 const REVEAL = 4.6;
 /** Slower than this and moving views are drawn with fewer points. */
@@ -60,6 +63,9 @@ export class Viewer {
   private readonly lastEye = new Vector3();
   private readonly lastAim = new Vector3();
   private flight: ((now: number) => void) | null = null;
+  /** Where the drone is along a flight being played, and whether the view goes with it. */
+  private ride: { eye: Vector3; aim: Vector3; follow: boolean } | null = null;
+  private shape: Promise<Group> | null = null;
 
   /** `canvas` fills the window. `stage` is the part of it the panel leaves free. */
   constructor(canvas: HTMLCanvasElement, stage: HTMLElement, tower: Tower, clouds: Clouds, events: Events) {
@@ -84,6 +90,7 @@ export class Viewer {
     this.controls.maxPolarAngle = Math.PI * 0.68;
     this.controls.addEventListener('start', () => {
       this.flight = null;
+      if (this.ride) this.ride.follow = false;
       events.onGrab();
     });
 
@@ -93,6 +100,9 @@ export class Viewer {
     this.listenToPointer(canvas);
     this.renderer.setAnimationLoop((now) => this.tick(now));
   }
+
+  /** Whether something stands between where a photo was taken and a point. */
+  readonly hides = (photo: Photo, target: Vector3) => this.solid.hides(photo.position, target);
 
   get pointCount() { return this.cloud.count; }
 
@@ -104,13 +114,57 @@ export class Viewer {
   /** Marks the photo in the capture layer, and lights what it shows. */
   markPhoto(photo: Photo | null) {
     this.captures.mark(photo);
-    if (photo === this.lamp) return;
+    if (this.ride || photo === this.lamp) return;
     this.lamp = photo;
     const { lampFrom, lampTo, lampMix } = this.look;
     lampFrom.value.copy(lampTo.value);
     lampTo.value.copy(photo ? lampOf(photo) : NO_LAMP);
     lampMix.value = 0;
     this.lampSince = performance.now();
+  }
+
+  /** Points, or the textured model, which is loaded the first time it is asked for. */
+  async showMesh(url: string | null) {
+    if (url) this.shape ??= loadMesh(url, this.look);
+    const mesh = await this.shape;
+    if (mesh) mesh.visible = url !== null;
+    if (mesh && !mesh.parent) this.scene.add(mesh);
+    this.cloud.group.visible = url === null;
+    this.dirty = true;
+  }
+
+  /**
+   * Puts the drone between two photos of a flight. Its light sweeps over the scene, and the view
+   * follows from further out until the person takes hold of it.
+   */
+  rideTo(at: number) {
+    const { photos } = this.tower;
+    const from = photos[Math.floor(at)]!;
+    const to = photos[Math.min(Math.ceil(at), photos.length - 1)]!;
+    const t = from.flight === to.flight ? at - Math.floor(at) : 0;
+    const now: Photo = {
+      ...from,
+      position: from.position.clone().lerp(to.position, t),
+      quaternion: new Quaternion().slerpQuaternions(from.quaternion, to.quaternion, t),
+    };
+    const { lampTo, lampMix } = this.look;
+    lampTo.value.copy(lampOf(now));
+    lampMix.value = 1;
+    this.dirty = true;
+
+    const { center, height } = this.tower;
+    const aim = aimPoint(now, center, height);
+    const out = now.position.clone().sub(center).setY(0);
+    const side = new Vector3(-out.z, 0, out.x).normalize();
+    const eye = now.position.clone()
+      .add(out.setLength(26)).addScaledVector(side, 16).add(new Vector3(0, 9, 0));
+    this.flight = null;
+    this.ride = { eye, aim, follow: this.ride?.follow ?? true };
+  }
+
+  endRide() {
+    this.ride = null;
+    this.lamp = null;
   }
 
   /** 1 leaves everything outside the photo grey, 0 shows every colour. */
@@ -178,6 +232,11 @@ export class Viewer {
     const passed = now - this.lastTick;
     this.lastTick = now;
     this.flight?.(now);
+    if (this.ride?.follow) {
+      const near = 1 - Math.exp(-passed / FOLLOW_MS);
+      this.camera.position.lerp(this.ride.eye, near);
+      this.controls.target.lerp(this.ride.aim, near);
+    }
     // OrbitControls eases per frame. Scale it by time so it feels the same at any frame rate.
     this.controls.dampingFactor = 1 - Math.exp(-passed / GLIDE_MS);
     this.controls.update();

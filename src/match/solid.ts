@@ -13,6 +13,9 @@ export interface SolidPart {
 const LOWEST = -40;
 const HIGHEST = 140;
 const MIDDLE = 0.5;
+/** Metres. Nothing real is this close to a drone, and anything this close to a target is part of it. */
+const AT_THE_LENS = 2;
+const SAME_THING = 5;
 
 /** A grid of cells that knows which ones hold points, so a ray can be stopped by a point cloud. */
 class Grid {
@@ -105,6 +108,14 @@ export class Solid {
 
   constructor(parts: SolidPart[]) {
     this.grids = parts.map((part) => new Grid(part));
+  }
+
+  /** Whether something stands well in front of `to`, seen from `from`. */
+  hides(from: Vector3, to: Vector3): boolean {
+    const direction = to.clone().sub(from);
+    const distance = direction.length();
+    const hit = this.cast(from, direction.divideScalar(distance), AT_THE_LENS);
+    return hit !== null && hit.distanceTo(from) < distance - SAME_THING;
   }
 
   /** The first thing a ray meets, or null. `start` skips the first metres. */

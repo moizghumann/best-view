@@ -19,11 +19,20 @@
     <header id="top">
       <h1>Best view</h1>
       <div id="views">
+        <fieldset id="shapes" hidden>
+          <legend class="unseen">How to draw the tower</legend>
+          <label><input type="radio" name="shape" value="points" checked /><span>Points</span></label>
+          <label><input type="radio" name="shape" value="mesh" /><span>3D model</span></label>
+        </fieldset>
         <label class="switch"><input type="checkbox" id="lamp" checked /><span>Photo light</span></label>
         <label class="switch"><input type="checkbox" id="flights" /><span>Flights</span></label>
       </div>
     </header>
-    <p id="facts" aria-live="off"></p>
+    <p id="facts"></p>
+    <div id="timeline" hidden>
+      <button id="play" type="button" aria-label="Play the flights"><svg viewBox="0 0 12 12" aria-hidden="true"><path class="go" d="M2.5 1.2v9.6L10.8 6z" /><path class="wait" d="M2.5 1.5h2.4v9H2.5zM7.1 1.5h2.4v9H7.1z" /></svg></button>
+      <div id="track"><svg id="profile" role="img" aria-label="How high the drone was for each photo. Drag to look through them."></svg><div id="flight-names"></div></div>
+    </div>
     <label id="strength" hidden>3D <input type="range" min="0" max="100" value="50" aria-label="Photo strength" /> Photo</label>
     <aside id="panel" aria-label="Matching photo">
       <div id="frame">
@@ -31,6 +40,7 @@
         <img alt="" />
         <div class="ring" id="spot" aria-hidden="true" hidden></div>
         <p id="message">Loading the tower</p>
+        <button id="closer" type="button" aria-label="Look closer at this photo" hidden></button>
       </div>
       <div id="about" hidden>
         <h2 id="place" aria-live="polite"></h2>
@@ -40,8 +50,8 @@
           <div><dd id="name"></dd><dt id="flight"></dt></div>
         </dl>
         <div id="actions">
-          <button id="fly" type="button">Fly to this photo</button>
-          <button id="lay" type="button">Lay it over the 3D view</button>
+          <button id="fly" type="button">Fly to photo</button>
+          <button id="lay" type="button">Lay over 3D</button>
           <button id="release" type="button" hidden>Back to best match</button>
         </div>
         <section id="others" hidden>
@@ -51,5 +61,10 @@
       </div>
     </aside>
     <div id="hint" hidden></div>
+    <dialog id="zoom" aria-label="Photo">
+      <img alt="" draggable="false" />
+      <p></p>
+      <form method="dialog"><button autofocus>Close</button></form>
+    </dialog>
   </body>
 </html>

@@ -31,12 +31,17 @@ export class Panel {
   onLay: (photo: Photo) => void = () => {};
   onOpen: (photo: Photo) => void = () => {};
   onRelease: () => void = () => {};
+  /** The photo was clicked, to see it larger. */
+  onCloser: (photo: Photo, place: string) => void = () => {};
   /** The photo on screen has changed. */
   onDraw: (photo: Photo | null) => void = () => {};
 
   constructor() {
     element('fly').addEventListener('click', () => { if (this.drawn) this.onFly(this.drawn); });
     element('lay').addEventListener('click', () => { if (this.drawn) this.onLay(this.drawn); });
+    element('closer').addEventListener('click', () => {
+      if (this.drawn && this.seen) this.onCloser(this.drawn, this.seen.place);
+    });
     element('release').addEventListener('click', () => this.onRelease());
   }
 
@@ -49,7 +54,7 @@ export class Panel {
     this.images.forEach((image) => image.classList.remove('shown'));
     this.frame.removeAttribute('aria-busy');
     this.point(null);
-    this.about.hidden = true;
+    this.about.hidden = element('closer').hidden = true;
     this.message.textContent = text;
     this.message.hidden = false;
     this.onDraw(null);
@@ -102,7 +107,7 @@ export class Panel {
     this.images[this.front]!.alt = `Drone photo ${photo.id}: ${place}`;
     this.images[1 - this.front]!.alt = '';
     this.frame.style.aspectRatio = String(photo.aspect);
-    this.about.hidden = false;
+    this.about.hidden = element('closer').hidden = false;
     element('place').textContent = place;
     element('name').textContent = photo.id;
     element('flight').textContent = `flight ${photo.flight}`;

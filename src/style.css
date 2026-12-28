@@ -69,6 +69,37 @@ h1 { font-size: 1.125rem; line-height: 1.5; }
 .switch input:checked { background: var(--white); }
 .switch input:checked::after { translate: 0.625rem; }
 
+fieldset { margin: 0; padding: 0; border: 0; display: flex; gap: 0.25rem; }
+fieldset label { cursor: pointer; color: var(--quiet); }
+fieldset label:hover, fieldset label:has(:checked) { color: var(--text); }
+fieldset input { position: absolute; opacity: 0; }
+fieldset span { display: block; padding: 0 0.6rem; border-radius: var(--radius); }
+fieldset input:checked + span { background: rgb(255 255 255 / 0.14); }
+fieldset input:focus-visible + span { outline: 2px solid #fff; outline-offset: 2px; }
+
+/* The timeline sits where the facts do, and takes their place while the flights are shown. */
+#timeline {
+  position: fixed;
+  left: var(--edge);
+  bottom: var(--edge);
+  width: min(calc(59vw - 4rem), 60rem);
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+}
+#timeline:not([hidden]) + #strength { bottom: calc(var(--edge) + 6rem); }
+#play { flex: none; margin-top: 0.4rem; width: 2rem; height: 2rem; padding: 0; display: grid; place-content: center; background: var(--white); }
+#play:hover { background: #dcdcdc; }
+#play svg { width: 0.75rem; height: 0.75rem; fill: #000; }
+#play .wait, #play.playing .go { display: none; }
+#play.playing .wait { display: inline; }
+#track { flex: 1; min-width: 0; }
+#profile { display: block; width: 100%; height: 44px; overflow: visible; cursor: ew-resize; touch-action: none; }
+#profile polyline { fill: none; stroke: rgb(255 255 255 / 0.5); stroke-width: 1; stroke-linejoin: round; }
+#profile circle { fill: #fff; stroke: #000; stroke-width: 2; }
+#flight-names { position: relative; height: 1.3rem; color: var(--quiet); }
+#flight-names span { position: absolute; white-space: nowrap; }
+
 #facts {
   position: fixed;
   left: var(--edge);
@@ -138,6 +169,18 @@ h1 { font-size: 1.125rem; line-height: 1.5; }
 #frame img:not(.shown) { transition-delay: 0.35s; transition-duration: 0s; }
 #frame .ring { z-index: 2; }
 
+/* The whole photo is a button. */
+#closer { position: absolute; inset: 0; z-index: 3; padding: 0; border-radius: inherit; background: none; cursor: zoom-in; }
+#closer:focus-visible { outline-offset: -4px; }
+
+#zoom { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: #000; color: var(--text); overflow: hidden; cursor: zoom-in; touch-action: none; }
+#zoom.near { cursor: grab; }
+#zoom.near:active { cursor: grabbing; }
+#zoom img { width: 100%; height: 100%; object-fit: contain; user-select: none; }
+#zoom p { position: absolute; left: var(--edge); bottom: var(--edge); margin: 0; font: 1.125rem/1.4 var(--serif); color: var(--white); text-shadow: 0 0 6px #000, 0 0 2px #000; pointer-events: none; }
+#zoom form { position: absolute; right: var(--edge); top: var(--edge); }
+#zoom button { background: var(--white); color: #111; }
+
 #message {
   position: absolute;
   inset: 0;
@@ -175,6 +218,9 @@ button:hover { background: var(--raised-more); }
 #fly:hover { background: #dcdcdc; }
 
 #others { margin-top: 2.25rem; }
+body.playing #others { visibility: hidden; }
+body.playing #frame img { transition-duration: 0.12s; }
+body.playing #frame img:not(.shown) { transition-delay: 0.12s; transition-duration: 0s; }
 h3 { font-size: inherit; color: var(--quiet); }
 #others ul { list-style: none; margin: 0.6rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; }
 #others button { display: block; width: 100%; padding: 0; background: none; }
@@ -189,7 +235,7 @@ h3 { font-size: inherit; color: var(--quiet); }
   :root { --edge: 1rem; }
   body { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); }
   #panel { max-height: 52dvh; padding: 0 var(--edge) var(--edge); background: linear-gradient(transparent, #000 20%); }
-  #facts { display: none; }
+  #facts, #timeline { display: none; }
   h2 { font-size: 1.375rem; }
 }
 

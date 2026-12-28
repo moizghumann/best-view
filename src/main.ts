@@ -7,6 +7,8 @@ import { describe } from './match/words.ts';
 import { Panel } from './panel.ts';
 import { loadClouds, standInClouds, type Clouds } from './scene/cloud.ts';
 import { Viewer } from './scene/viewer.ts';
+import { Timeline } from './timeline.ts';
+import { Zoom } from './zoom.ts';
 
 const address = new URLSearchParams(location.search);
 /**
@@ -29,6 +31,7 @@ async function readTower(name: string): Promise<Tower | null> {
   if (tower.model) {
     tower.model.tower = towerFileUrl(BASE, tower.model.tower);
     tower.model.surroundings = towerFileUrl(BASE, tower.model.surroundings);
+    if (tower.model.mesh) tower.model.mesh = towerFileUrl(BASE, tower.model.mesh);
   }
   return tower;
 }
@@ -40,7 +43,9 @@ async function load() {
   if (!tower) {
     throw new Error(`There is no tower data at ${BASE}. Run "npm run placeholder" to make some.`);
   }
-  start(tower, tower.model ? await loadClouds(tower.model) : standInClouds(tower.center, tower.height));
+  start(tower, tower.model ? await loadClouds(tower.model, (share) => {
+    panel.say(`Loading the tower, ${Math.round(share * 100)}%`);
+  }) : standInClouds(tower.center, tower.height));
 }
 
 const panel = new Panel();
@@ -58,9 +63,10 @@ function start(tower: Tower, clouds: Clouds) {
   const refresh = () => {
     if (!seen) return;
     const { view, target } = seen;
-    best = target && pickBest(tower.photos, view, target, best);
+    best = target && pickBest(tower.photos, view, target, best, viewer.hides);
     const photo = held ?? best;
     viewer.markPhoto(photo);
+    if (photo) timeline.show(photo);
     if (photo) {
       void panel.show({
         photo,
@@ -98,6 +104,7 @@ function start(tower: Tower, clouds: Clouds) {
 
   const viewer = new Viewer(element('#canvas'), element('#stage'), tower, clouds, {
     onMove(view, target) {
+      seen = { view, target };
       if (!panel.photo) return;
       panel.point(target && measure(panel.photo, view, target).inPhoto);
       joinRings();
@@ -121,6 +128,8 @@ function start(tower: Tower, clouds: Clouds) {
     },
   });
 
+  if (import.meta.env.DEV) Object.assign(window, { viewer });    // for trying things in the console
+
   function open(photo: Photo) { held = photo; refresh(); }
 
   const facts: [string, string][] = [
@@ -136,8 +145,35 @@ function start(tower: Tower, clouds: Clouds) {
     return fact;
   }));
 
+  const mesh = tower.model?.mesh;
+  if (mesh) {
+    const shapes = element<HTMLElement>('#shapes');
+    shapes.hidden = false;
+    shapes.addEventListener('change', (event) => {
+      void viewer.showMesh((event.target as HTMLInputElement).value === 'mesh' ? mesh : null);
+    });
+  }
+
+  const timeline = new Timeline(tower.photos, {
+    onSeek(at, playing) {
+      document.body.classList.toggle('playing', playing);
+      viewer.rideTo(at);
+      const photo = tower.photos[Math.round(at)]!;
+      if (photo !== held) open(photo);
+      for (const ahead of tower.photos.slice(Math.round(at) + 1, Math.round(at) + 6)) new Image().src = ahead.full;
+    },
+    onStop() {
+      document.body.classList.remove('playing');
+      viewer.endRide();
+      refresh();
+    },
+  });
+
   element<HTMLInputElement>('#flights').addEventListener('change', (event) => {
-    viewer.showCaptures((event.target as HTMLInputElement).checked);
+    const { checked } = event.target as HTMLInputElement;
+    viewer.showCaptures(checked);
+    timeline.setVisible(checked);
+    element<HTMLElement>('#facts').hidden = checked;
   });
   element<HTMLInputElement>('#lamp').addEventListener('change', (event) => {
     viewer.setLampStrength((event.target as HTMLInputElement).checked ? 1 : 0);
@@ -156,10 +192,39 @@ function start(tower: Tower, clouds: Clouds) {
     fly(photo);
   };
   panel.onOpen = open;
+  const zoom = new Zoom();
+  panel.onCloser = (photo, place) => zoom.open(photo, place);
   strength.addEventListener('input', (event) => {
     overlay.style.opacity = String(Number((event.target as HTMLInputElement).value) / 100);
   });
-  panel.onRelease = () => { held = null; refresh(); };
+  const release = () => { held = null; refresh(); };
+  panel.onRelease = release;
+
+  /** Opens the photo taken before or after the one on screen. */
+  const step = (by: number) => {
+    const next = panel.photo && tower.photos[tower.photos.indexOf(panel.photo) + by];
+    if (next) open(next);
+  };
+  const flights = element<HTMLInputElement>('#flights');
+  const lamp = element<HTMLInputElement>('#lamp');
+  const keys: Record<string, () => void> = {
+    ArrowLeft: () => step(-1),
+    ArrowRight: () => step(1),
+    Escape: release,
+    f: () => { if (panel.photo) panel.onFly(panel.photo); },
+    o: () => { if (panel.photo) panel.onLay(panel.photo); },
+    l: () => lamp.click(),
+    ' ': () => { if (!flights.checked) flights.click(); timeline.toggle(); },
+  };
+  addEventListener('keydown', (event) => {
+    const inControl = event.target instanceof HTMLInputElement
+      || (event.target instanceof HTMLButtonElement && event.key === ' ');
+    if (inControl || event.metaKey || event.ctrlKey || event.altKey || document.querySelector('dialog[open]')) return;
+    const act = keys[event.key];
+    if (!act) return;
+    event.preventDefault();
+    act();
+  });
 }
 
 load().catch((error: Error) => panel.say(error.message));

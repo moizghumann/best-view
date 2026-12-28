@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Group, Points, ShaderMaterial, type Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, Group, MathUtils, Points, ShaderMaterial, type Vector3 } from 'three';
 import { readPly, type Points as Cloud } from '../data/ply.ts';
 import { Solid } from '../match/solid.ts';
 import { LOOK_GLSL, type Look } from './look.ts';
@@ -6,15 +6,31 @@ import { sketchTower } from './sketch.ts';
 
 export interface Clouds { tower: Cloud; surroundings: Cloud }
 
-async function load(url: string): Promise<Cloud> {
+async function load(url: string, onBytes: (got: number, of: number) => void): Promise<Cloud> {
   const response = await fetch(url);
-  if (!response.ok) throw new Error(`The point cloud could not be loaded from ${url}.`);
-  return readPly(new Uint8Array(await response.arrayBuffer()));
+  if (!response.ok || !response.body) throw new Error(`The point cloud could not be loaded from ${url}.`);
+  const size = Number(response.headers.get('content-length'));
+  onBytes(0, size);
+  const parts: Uint8Array<ArrayBuffer>[] = [];
+  const reader = response.body.getReader();
+  for (let part = await reader.read(); !part.done; part = await reader.read()) {
+    parts.push(part.value);
+    onBytes(part.value.length, 0);
+  }
+  return readPly(new Uint8Array(await new Blob(parts).arrayBuffer()));
 }
 
 /** The reconstructed tower and what stands around it. */
-export async function loadClouds(model: { tower: string; surroundings: string }): Promise<Clouds> {
-  const [tower, surroundings] = await Promise.all([load(model.tower), load(model.surroundings)]);
+export async function loadClouds(
+  model: { tower: string; surroundings: string }, onProgress: (share: number) => void,
+): Promise<Clouds> {
+  let [got, of] = [0, 0];
+  const count = (more: number, size: number) => {
+    got += more;
+    of += size;
+    if (of) onProgress(Math.min(got / of, 1));
+  };
+  const [tower, surroundings] = await Promise.all([load(model.tower, count), load(model.surroundings, count)]);
   return { tower, surroundings };
 }
 
@@ -85,7 +101,7 @@ class DrawnCloud {
         ...look,
         width: { value: width },
         perMetre: { value: 1 },
-        widthLimits: { value: [1, 40] },
+        widthLimits: { value: [1, 16] },
         swell: { value: 1 },
         isTower: { value: isTower ? 1 : 0 },
       },
@@ -104,7 +120,7 @@ class DrawnCloud {
   scale(perMetre: number, pixelRatio: number) {
     const { uniforms } = this.points.material;
     uniforms.perMetre!.value = perMetre;
-    uniforms.widthLimits!.value = [pixelRatio, 40 * pixelRatio];
+    uniforms.widthLimits!.value = [pixelRatio, 16 * pixelRatio];
   }
 }
 
@@ -120,7 +136,7 @@ export class CloudView {
     const [near, far] = [tower.xyz.length / 3, surroundings.xyz.length / 3];
     this.count = near + far;
     this.parts = [
-      new DrawnCloud(tower, look, true, Math.max(spacing(near, 900) * 1.5, 0.025)),
+      new DrawnCloud(tower, look, true, MathUtils.clamp(spacing(near, 900) * 1.5, 0.025, 0.16)),
       new DrawnCloud(surroundings, look, false, Math.min(spacing(far, 90_000) * 1.6, 0.6)),
     ];
     this.group.add(...this.parts.map((part) => part.points));

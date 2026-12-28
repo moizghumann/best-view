@@ -4,6 +4,8 @@ import type { Photo } from '../data/poses.ts';
 export const WEIGHTS = { angle: 1 / 20, scale: 1, center: 0.5 };
 export const SWITCH_MARGIN = 0.15;
 const MAX_ANGLE = 60;   // degrees
+/** Added to the score of a photo that something stands in front of. The lattice is see-through, so it can still win. */
+const HIDDEN = 1;
 const FRAME = 0.9;      // the target must be inside 90% of the frame
 const DEG = 180 / Math.PI;
 
@@ -49,19 +51,27 @@ export function scorePhoto(photo: Photo, view: View, target: Vector3): number {
     + Math.hypot(inPhoto.x, inPhoto.y) * WEIGHTS.center;
 }
 
+/** Whether something stands between where a photo was taken and the target. */
+export type Hides = (photo: Photo, target: Vector3) => boolean;
+const NOTHING_HIDES: Hides = () => false;
+
 /** The best photo of the target, or null when none shows it. Sticks with `current` in a near tie. */
 export function pickBest(
-  photos: Photo[], view: View, target: Vector3, current: Photo | null = null,
+  photos: Photo[], view: View, target: Vector3, current: Photo | null = null, hides: Hides = NOTHING_HIDES,
 ): Photo | null {
+  const costOf = (photo: Photo) => {
+    const cost = scorePhoto(photo, view, target);
+    return cost < Infinity && hides(photo, target) ? cost + HIDDEN : cost;
+  };
   let best: Photo | null = null;
   let bestCost = Infinity;
   for (const photo of photos) {
-    const cost = scorePhoto(photo, view, target);
+    const cost = costOf(photo);
     if (cost < bestCost) { best = photo; bestCost = cost; }
   }
   if (!best) return null;
   if (current && current !== best
-    && bestCost > scorePhoto(current, view, target) - SWITCH_MARGIN) return current;
+    && bestCost > costOf(current) - SWITCH_MARGIN) return current;
   return best;
 }
 
