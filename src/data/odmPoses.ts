@@ -88,6 +88,13 @@ export function posesFromOdm(
     },
     model,
     photos: placed.map(({ photo, position, quaternion, vfov }) =>
-      ({ ...photo, full: `photos-odm/${photo.id}.jpg`, position, quaternion: quaternion.toArray(), vfov })),
+      ({
+        ...photo,
+        full: `photos-odm/${photo.id}.jpg`,
+        original: `originals/${photo.id}.JPG`,
+        position,
+        quaternion: quaternion.toArray(),
+        vfov,
+      })),
   };
 }

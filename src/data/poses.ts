@@ -21,6 +21,8 @@ export interface PosesFile {
     id: string;
     full: string;
     thumb: string;
+    /** The photo at its full 20 megapixels, for zooming in. */
+    original?: string;
     flight: number;
     position: [number, number, number];
     quaternion: [number, number, number, number];
@@ -34,6 +36,7 @@ export interface Photo {
   id: string;
   full: string;
   thumb: string;
+  original: string | null;
   flight: number;
   position: Vector3;
   quaternion: Quaternion;
@@ -79,6 +82,7 @@ function parsePhoto(raw: unknown, index: number): Photo {
     id,
     full: text(raw.full, `${id}: full`),
     thumb: text(raw.thumb, `${id}: thumb`),
+    original: raw.original === undefined ? null : text(raw.original, `${id}: original`),
     flight: raw.flight,
     position: new Vector3().fromArray(numbers(raw.position, 3, `${id}: position`)),
     quaternion: new Quaternion()
