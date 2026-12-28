@@ -184,7 +184,7 @@ body.measuring #canvas { cursor: crosshair; }
   padding: var(--edge) var(--edge) var(--edge) 2.5rem;
   overflow-y: auto;
   scrollbar-width: none;
-  background: linear-gradient(to right, transparent, rgb(0 0 0 / 0.72) 18%);
+  background: linear-gradient(to right, transparent, rgb(0 0 0 / 0.8) 2.5rem);
 }
 
 #frame { position: relative; aspect-ratio: 1.5; overflow: hidden; border-radius: var(--radius); background: #0d0d0d; }
