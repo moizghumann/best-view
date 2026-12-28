@@ -31,6 +31,39 @@ export function readShots({ cameras, shots }: Reconstruction): OdmShot[] {
   });
 }
 
+/**
+ * What turns places in one reconstruction into the same places in another, going by the photos that
+ * both have. Each works out its own zero and north from GPS, so they differ by some centimetres.
+ */
+export function alignment(from: OdmShot[], to: OdmShot[]): Matrix4 {
+  const there = new Map(to.map((shot) => [shot.filename, shot]));
+  const pairs = from.flatMap((shot) => {
+    const other = there.get(shot.filename);
+    return other ? [[shot, other] as const] : [];
+  });
+  if (pairs.length < 3) throw new Error('The two reconstructions share too few photos');
+  const middle = (which: 0 | 1) => pairs
+    .reduce((sum, pair) => sum.add(new Vector3(...pair[which].position)), new Vector3())
+    .divideScalar(pairs.length);
+  const [start, end] = [middle(0), middle(1)];
+  const spread = (which: 0 | 1, center: Vector3) =>
+    Math.sqrt(pairs.reduce((sum, pair) =>
+      sum + new Vector3(...pair[which].position).distanceToSquared(center), 0));
+
+  // Each photo looks the same way in both, so each gives the turn between them.
+  const total = pairs.reduce((sum, [a, b]) => {
+    const turn = new Quaternion().setFromRotationMatrix(
+      cameraToEnu(b.rotation).multiply(cameraToEnu(a.rotation).transpose()));
+    const sign = turn.w < 0 ? -1 : 1;
+    return sum.set(sum.x + sign * turn.x, sum.y + sign * turn.y, sum.z + sign * turn.z, sum.w + sign * turn.w);
+  }, new Quaternion(0, 0, 0, 0)).normalize();
+  const scale = spread(1, end) / spread(0, start);
+  return new Matrix4().makeTranslation(end)
+    .multiply(new Matrix4().makeRotationFromQuaternion(total))
+    .multiply(new Matrix4().makeScale(scale, scale, scale))
+    .multiply(new Matrix4().makeTranslation(start.negate()));
+}
+
 /** World axes from east, north, up. */
 export const worldPoint = (east: number, north: number, up: number): [number, number, number] =>
   [east, up, -north];
