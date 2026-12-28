@@ -1,6 +1,7 @@
-import { BufferAttribute, BufferGeometry, Group, MathUtils, Points, ShaderMaterial, type Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, Group, MathUtils, Points, ShaderMaterial, Sphere, type Vector3 } from 'three';
 import { readPly, type Points as Cloud } from '../data/ply.ts';
 import { Solid } from '../match/solid.ts';
+import { cutIntoTiles } from '../match/tiles.ts';
 import { withoutStrays } from '../match/strays.ts';
 import { LOOK_GLSL, type Look } from './look.ts';
 import { sketchTower } from './sketch.ts';
@@ -89,24 +90,34 @@ const FRAGMENT = /* glsl */`
   }
 `;
 
-/** One cloud. Its points are in random order, so drawing fewer of them thins it evenly. */
-class DrawnCloud {
-  readonly points: Points<BufferGeometry, ShaderMaterial>;
-  private readonly count: number;
+/** Metres added around a tile, because its points rise into place and have a width. */
+const PADDING = 3;
 
-  constructor({ xyz, rgb }: Cloud, look: Look, isTower: boolean, width: number) {
-    this.count = xyz.length / 3;
-    const paint = new Uint8Array(this.count * 4);
-    for (let i = 0; i < this.count; i++) {
+/**
+ * One cloud, cut into tiles, so that what is out of view or far away costs little. The points of a
+ * tile stay in random order, so drawing fewer of them thins it evenly.
+ */
+class DrawnCloud {
+  readonly group = new Group();
+  readonly xyz: Float32Array;
+  private readonly tiles: Points<BufferGeometry, ShaderMaterial>[];
+  private readonly material: ShaderMaterial;
+  private readonly spacing: number;
+
+  /** `spacing` is how far apart neighbouring points are, and `width` how wide each is, in metres. */
+  constructor(cloud: Cloud, look: Look, isTower: boolean, tile: number, spacing: number, width: number) {
+    const { xyz, rgb, tiles } = cutIntoTiles(cloud, tile);
+    this.xyz = xyz;
+    this.spacing = spacing;
+    const count = xyz.length / 3;
+    const paint = new Uint8Array(count * 4);
+    for (let i = 0; i < count; i++) {
       paint[i * 4] = rgb[i * 3]!;
       paint[i * 4 + 1] = rgb[i * 3 + 1]!;
       paint[i * 4 + 2] = rgb[i * 3 + 2]!;
       paint[i * 4 + 3] = (i * 157) & 255;                  // a different wait for each point
     }
-    const geometry = new BufferGeometry();
-    geometry.setAttribute('position', new BufferAttribute(xyz, 3));
-    geometry.setAttribute('paint', new BufferAttribute(paint, 4, true));
-    this.points = new Points(geometry, new ShaderMaterial({
+    this.material = new ShaderMaterial({
       uniforms: {
         ...look,
         width: { value: width },
@@ -117,20 +128,45 @@ class DrawnCloud {
       },
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,
-    }));
-    this.points.frustumCulled = false;
+    });
+    const position = new BufferAttribute(xyz, 3);
+    const color = new BufferAttribute(paint, 4, true);
+    this.tiles = tiles.map(({ start, count, sphere }) => {
+      const geometry = new BufferGeometry();
+      geometry.setAttribute('position', position);
+      geometry.setAttribute('paint', color);
+      geometry.setDrawRange(start, count);
+      geometry.boundingSphere = new Sphere(sphere.center, sphere.radius + PADDING);
+      const points = new Points(geometry, this.material);
+      points.userData = { start, count, swell: 1 };
+      points.onBeforeRender = () => {
+        this.material.uniforms.swell!.value = points.userData.swell;
+        this.material.uniformsNeedUpdate = true;
+      };
+      return points;
+    });
+    this.group.add(...this.tiles);
   }
 
-  /** `share` of the points, each wider to make up for the missing ones. */
-  thin(share: number) {
-    this.points.geometry.setDrawRange(0, Math.ceil(this.count * share));
-    this.points.material.uniforms.swell!.value = 1 / Math.sqrt(share);
-  }
-
-  scale(perMetre: number, pixelRatio: number) {
-    const { uniforms } = this.points.material;
+  /**
+   * Draws no more points than leaves `coarse` pixels between neighbours, each wider to make up for
+   * the missing ones. `perMetre` is how many pixels a metre fills one metre away.
+   */
+  detail(eye: Vector3, perMetre: number, pixelRatio: number, coarse: number) {
+    const { uniforms } = this.material;
     uniforms.perMetre!.value = perMetre;
     uniforms.widthLimits!.value = [pixelRatio, 16 * pixelRatio];
+    let drawn = 0;
+    for (const { geometry, userData } of this.tiles) {
+      const { center, radius } = geometry.boundingSphere!;
+      const near = Math.max(center.distanceTo(eye) - radius, 1);
+      const share = Math.min((this.spacing * perMetre / near / coarse) ** 2, 1);
+      const count = Math.ceil(userData.count * share);
+      geometry.setDrawRange(userData.start, count);
+      userData.swell = 1 / Math.sqrt(share);
+      drawn += count;
+    }
+    return drawn;
   }
 }
 
@@ -140,21 +176,23 @@ const spacing = (points: number, squareMetres: number) => Math.sqrt(squareMetres
 export class CloudView {
   readonly group = new Group();
   readonly count: number;
+  /** Every position, for finding the point under a click. */
+  readonly positions: Float32Array[];
   private readonly parts: DrawnCloud[];
 
   constructor({ tower, surroundings }: Clouds, look: Look) {
     const [near, far] = [tower.xyz.length / 3, surroundings.xyz.length / 3];
     this.count = near + far;
+    const [nearGap, farGap] = [spacing(near, 900), spacing(far, 90_000)];
     this.parts = [
-      new DrawnCloud(tower, look, true, MathUtils.clamp(spacing(near, 900) * 1.5, 0.025, 0.16)),
-      new DrawnCloud(surroundings, look, false, Math.min(spacing(far, 90_000) * 1.6, 0.6)),
+      new DrawnCloud(tower, look, true, 8, nearGap, MathUtils.clamp(nearGap * 1.5, 0.025, 0.16)),
+      new DrawnCloud(surroundings, look, false, 16, farGap, Math.min(farGap * 1.6, 0.6)),
     ];
-    this.group.add(...this.parts.map((part) => part.points));
+    this.positions = this.parts.map((part) => part.xyz);
+    this.group.add(...this.parts.map((part) => part.group));
   }
 
-  thin(share: number) { this.parts.forEach((part) => part.thin(share)); }
-
-  scale(perMetre: number, pixelRatio: number) {
-    this.parts.forEach((part) => part.scale(perMetre, pixelRatio));
+  detail(eye: Vector3, perMetre: number, pixelRatio: number, coarse: number) {
+    return this.parts.reduce((sum, part) => sum + part.detail(eye, perMetre, pixelRatio, coarse), 0);
   }
 }

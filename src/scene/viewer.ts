@@ -21,8 +21,13 @@ const GLIDE_MS = 130;
 const FOLLOW_MS = 900;
 /** Wider softens the background more. */
 const LENS = 0.003;
-/** Moving views are never drawn with fewer points than this. */
-const FEWEST = 1_000_000;
+/**
+ * Pixels between neighbouring points, at least. A still view gets every point that could be seen.
+ * A moving one gets fewer when the frames come slowly.
+ */
+const STILL = 0.6;
+const FINEST = 1;
+const COARSEST = 4;
 /** How close to a point a click has to be. */
 const CLICK_PIXELS = 5;
 /** How long the scene takes to appear, in seconds. */
@@ -60,7 +65,6 @@ export class Viewer {
   private readonly controls: OrbitControls;
   private readonly cloud: CloudView;
   private readonly solid: Solid;
-  private readonly points: Float32Array[];
   /** Clicks pick points instead of moving the view. */
   measuring = false;
   private readonly look: Look;
@@ -69,7 +73,7 @@ export class Viewer {
   private framed: Photo;
   private lamp: Photo | null = null;
   private lampSince = 0;
-  private share = 1;
+  private coarse = 1.5;
   private bornAt = 0;
   private dirty = true;
   private settled = false;
@@ -100,7 +104,6 @@ export class Viewer {
     this.cloud = new CloudView(clouds, this.look);
     this.solid = solidOf(clouds, tower.center);
     this.look.fade.value.set(...edgeOf(clouds.surroundings.xyz, tower.center));
-    this.points = [clouds.tower.xyz, clouds.surroundings.xyz];
     this.scene.add(this.cloud.group);
     this.captures = new Captures(tower.photos, this.pipeline, () => { this.dirty = true; });
     this.over.add(this.captures.group);
@@ -303,13 +306,13 @@ export class Viewer {
 
     const moving = !this.settled;
     if (moving && passed < 500) {
-      if (passed > SLOW_FRAME_MS) this.share = Math.max(this.share * 0.85, Math.min(FEWEST / this.cloud.count, 1));
-      else if (passed < 13) this.share = Math.min(this.share * 1.03, 1);
+      if (passed > SLOW_FRAME_MS) this.coarse = Math.min(this.coarse * 1.1, COARSEST);
+      else if (passed < 13) this.coarse = Math.max(this.coarse * 0.98, FINEST);
     }
     if (this.dirty || this.pipeline.unfinished) {
       const ratio = this.renderer.getPixelRatio();
-      this.cloud.thin(moving ? this.share : 1);
-      this.cloud.scale(innerHeight * ratio / 2 / Math.tan(MathUtils.degToRad(this.camera.fov) / 2), ratio);
+      const perMetre = innerHeight * ratio / 2 / Math.tan(MathUtils.degToRad(this.camera.fov) / 2);
+      this.cloud.detail(position, perMetre, ratio, moving ? this.coarse : STILL);
       this.pipeline.render(this.scene, this.over, this.camera, !this.dirty, this.shift);
       this.dirty = false;
     }
@@ -405,7 +408,7 @@ export class Viewer {
     canvas.addEventListener('click', (e) => {
       if (!this.measuring || Math.hypot(e.clientX - downX, e.clientY - downY) > 4) return;
       const metresPerPixel = 2 * Math.tan(MathUtils.degToRad(this.camera.fov) / 2) / innerHeight;
-      const point = pointUnder(aim(e).ray, this.points, metresPerPixel * CLICK_PIXELS);
+      const point = pointUnder(aim(e).ray, this.cloud.positions, metresPerPixel * CLICK_PIXELS);
       if (point) this.events.onPoint(point);
     });
     canvas.addEventListener('dblclick', (e) => {
