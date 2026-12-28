@@ -16,15 +16,16 @@ For the real tower, put the drone photos in `data/tower/images` and install
 To replace the stand-in tower with the real one, install Docker, give it 16 GB of memory or more,
 and then:
 
-    npm run reconstruct    # hours; OpenDroneMap works out the tower from 216 of the photos
-    npm run odm            # poses-odm.json, tower.ply and surroundings.ply, beside the files from npm run poses
+    npm run reconstruct full    # most of a night: OpenDroneMap works out the scene from the photos
+    npm run odm full            # writes the point clouds, the 3D model and poses-odm.json
+
+`tower` in place of `full` uses fewer photos and is done in an hour or two.
 
 The app then shows the real tower, with a switch back to the stand-in. "Lay it over the 3D view"
 puts a photo on top of the tower from where it was taken, to check that the two line up.
 
-The app reads only `poses.json` or `poses-odm.json` in `public/tower`, and the files they name. To show a real tower, write
-that file, `photos/` and `thumbs/` in the same place; the format is `PosesFile` in
-`src/data/poses.ts`. To serve them from somewhere else, set `VITE_TOWER_URL`.
+The app reads only `poses.json` or `poses-odm.json` in `public/tower`, and the files they name.
+The format is `PosesFile` in `src/data/poses.ts`. To serve them from somewhere else, set `VITE_TOWER_URL`.
 
 - `src/data`: the `poses.json` format, and the conversions from DJI and OpenDroneMap
 - `src/match`: what the view is aimed at, and which photo shows it best

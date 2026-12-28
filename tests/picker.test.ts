@@ -15,7 +15,7 @@ const targetFrom = (position: Vector3, direction: Vector3) =>
 /** A photo at `position` that looks at `at`. */
 function photo(id: string, position: Vector3, at: Vector3): Photo {
   return {
-    id, full: '', thumb: '', flight: 1, position, vfov: 0.81, aspect: 1.5,
+    id, full: '', thumb: '', original: null, flight: 1, position, vfov: 0.81, aspect: 1.5,
     quaternion: new Quaternion().setFromUnitVectors(
       new Vector3(0, 0, -1), at.clone().sub(position).normalize()),
   };

@@ -1,16 +1,18 @@
 /**
  * Reads the reconstruction that scripts/reconstruct.sh made and writes poses-odm.json, tower.ply
  * and surroundings.ply into public/tower, beside the poses.json made from the same photos. Also
- * writes photos-odm/: the photos with the lens distortion removed, 2000 px wide.
+ * writes tower.glb and tower-obj.zip when the 3D model is ready, and photos-odm/: the photos with the lens distortion removed, 2000 px wide.
  * Usage: odm-to-poses.ts [project] [cloud], with the names used in data/odm.
  */
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { posesFromOdm, readShots, worldPoint, type Reconstruction } from '../src/data/odmPoses.ts';
 import { readPly, writePly } from '../src/data/ply.ts';
 import type { PosesFile } from '../src/data/poses.ts';
 import { groundAndTop, splitCloud } from '../src/data/towerPoints.ts';
+import { convertModel, zipObj } from './model.ts';
 
 const [project = 'tower', source = 'opensfm/undistorted/openmvs/scene_dense_dense_filtered.ply'] =
   process.argv.slice(2);
@@ -36,8 +38,17 @@ const { tower: { center } } = posesFromOdm(shots, 0, dji, ORBITS, 1, undefined);
 const { ground, top } = groundAndTop(cloud, center);
 for (let i = 1; i < cloud.xyz.length; i += 3) cloud.xyz[i]! -= ground;
 
-const poses = posesFromOdm(shots, ground, dji, ORBITS, top - ground,
-  { tower: 'tower.ply', surroundings: 'surroundings.ply' });
+const textured = `${odm}odm_texturing/odm_textured_model_geo.glb`;
+const hasModel = existsSync(textured);
+const poses = posesFromOdm(shots, ground, dji, ORBITS, top - ground, {
+  tower: 'tower.ply',
+  surroundings: 'surroundings.ply',
+  ...(hasModel && { mesh: 'tower.glb', download: 'tower-obj.zip' }),
+});
+if (hasModel) {
+  await convertModel(textured, `${out}tower.glb`, ground);
+  await zipObj(`${odm}odm_texturing/`, `${out}tower-obj.zip`);
+}
 const { tower, surroundings } = splitCloud(cloud, center, REACH, LIMITS);
 await writeFile(`${out}tower.ply`, writePly(tower));
 await writeFile(`${out}surroundings.ply`, writePly(surroundings));
