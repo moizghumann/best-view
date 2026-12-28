@@ -139,3 +139,13 @@ test('with no photo from the side of the view, the closest ones from other sides
   expect(pickBest([behind, beside], view, target)).toBeNull();
   expect(otherAngles([behind, beside], view, target, null, 4)).toEqual([beside, behind]);
 });
+
+test('a view from far round still gets as many other angles as asked for', () => {
+  const target = new Vector3(0, 10, 0);
+  const view = { position: new Vector3(0, 10, 20), vfov: 0.81 };
+  const round = [0, 20, 100, 140, 180].map((deg) => {
+    const turn = deg * Math.PI / 180;
+    return photo(String(deg), new Vector3(Math.sin(turn) * 20, 10, Math.cos(turn) * 20), target);
+  });
+  expect(otherAngles(round, view, target, round[0]!, 4).map((p) => p.id)).toEqual(['20', '100', '140', '180']);
+});

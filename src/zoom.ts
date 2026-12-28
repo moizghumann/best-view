@@ -9,6 +9,7 @@ export class Zoom {
   private scale = 1;
   private x = 0;
   private y = 0;
+  private byKeyboard = false;
 
   constructor() {
     const { dialog } = this;
@@ -16,6 +17,10 @@ export class Zoom {
       event.preventDefault();
       this.zoomAt(event.clientX, event.clientY, Math.exp(-event.deltaY * (event.ctrlKey ? 0.01 : 0.0025)));
     }, { passive: false });
+    // The browser hands the focus back to the photo. That needs a frame only for the keyboard.
+    dialog.addEventListener('close', () => {
+      if (!this.byKeyboard) (document.activeElement as HTMLElement | null)?.blur();
+    });
     let moved = 0;
     dialog.addEventListener('pointerdown', (event) => {
       if (event.target instanceof HTMLButtonElement) return;
@@ -36,6 +41,7 @@ export class Zoom {
   }
 
   open(photo: Photo, words: string) {
+    this.byKeyboard = document.activeElement?.matches(':focus-visible') ?? false;
     this.image.src = photo.full;
     if (photo.original) void this.sharpen(photo.original, photo.full);
     this.image.alt = words;

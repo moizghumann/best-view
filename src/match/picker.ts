@@ -88,22 +88,27 @@ export function rate(photos: Photo[], view: View, target: Vector3, hides: Hides 
 }
 
 /**
- * Other good photos of the target, best first, each from a clearly different side. When no photo is
- * shown, because none was taken from the side of the view, these come from any side.
+ * Other good photos of the target, best first, each from a clearly different side. When there are
+ * too few of those, photos from further round fill up the count, and then ones that differ less.
  */
 export function otherAngles(
   photos: Photo[], view: View, target: Vector3, shown: Photo | null, count: number, apart = 14,
 ): Photo[] {
   const side = (photo: Photo) => photo.position.clone().sub(target);
   const chosen: Photo[] = [];
-  const ranked = photos
-    .map((photo) => ({ photo, cost: scorePhoto(photo, view, target, shown ? MAX_ANGLE : 180) }))
-    .filter(({ cost }) => cost < Infinity)
-    .sort((a, b) => a.cost - b.cost);
-  for (const { photo } of ranked) {
-    if (chosen.length === count) break;
-    const taken = shown ? [shown, ...chosen] : chosen;
-    if (taken.every((c) => side(c).angleTo(side(photo)) * DEG > apart)) chosen.push(photo);
-  }
+  const add = (most: number, gap: number) => {
+    const ranked = photos
+      .map((photo) => ({ photo, cost: scorePhoto(photo, view, target, most) }))
+      .filter(({ cost }) => cost < Infinity)
+      .sort((a, b) => a.cost - b.cost);
+    for (const { photo } of ranked) {
+      if (chosen.length >= count) return;
+      const taken = shown ? [shown, ...chosen] : chosen;
+      if (taken.every((c) => side(c).angleTo(side(photo)) * DEG > gap)) chosen.push(photo);
+    }
+  };
+  if (shown) add(MAX_ANGLE, apart);
+  add(180, apart);
+  add(180, apart / 3);
   return chosen;
 }

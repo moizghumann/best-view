@@ -90,7 +90,7 @@ export class Viewer {
   private sharp = false;
   private flight: ((now: number) => void) | null = null;
   /** Where the drone is along a flight being played, and whether the view goes with it. */
-  private ride: { eye: Vector3; aim: Vector3; follow: boolean } | null = null;
+  private ride: { eye: Vector3; aim: Vector3; follow: boolean; ending?: boolean } | null = null;
   private model: Promise<Group> | null = null;
   /** How much of the tower is drawn as the model, from the ground up: 0 to 1. */
   private modelShare = 0;
@@ -145,7 +145,7 @@ export class Viewer {
   /** Marks the photo in the capture layer, and lights what it shows. Without one, all is lit. */
   markPhoto(photo: Photo | null) {
     this.captures.mark(photo);
-    if (this.ride || (photo === this.lamp && this.lampSince)) return;
+    if ((this.ride && !this.ride.ending) || (photo === this.lamp && this.lampSince)) return;
     this.lamp = photo;
     const { lampFrom, lampTo, lampMix } = this.look;
     lampFrom.value.copy(lampTo.value);
@@ -204,8 +204,10 @@ export class Viewer {
     this.ride = { eye, aim, follow: this.ride?.follow ?? true };
   }
 
+  /** The drone stops. The view glides on to where it was heading, unless the person holds it. */
   endRide() {
-    this.ride = null;
+    if (this.ride?.follow) this.ride.ending = true;
+    else this.ride = null;
     this.lamp = null;
   }
 
@@ -226,6 +228,7 @@ export class Viewer {
   private grab() {
     if (this.flight || this.ride?.follow) this.rig.adopt();
     this.flight = null;
+    if (this.ride?.ending) this.ride = null;
     if (this.ride) this.ride.follow = false;
     this.events.onGrab();
   }
@@ -243,6 +246,7 @@ export class Viewer {
     const aim = new Vector3();
     const path = flightPath(from, to, this.tower.center);
     const fromFov = this.camera.fov;
+    if (this.ride?.ending) this.ride = null;
     const duration = calm() ? 0 : length;
     let start = 0;
     this.flight = (now) => {
@@ -323,6 +327,11 @@ export class Viewer {
       this.settled = true;
       const [view, target] = this.seen();
       this.events.onSettle(view, target);
+    }
+
+    if (this.settled && this.ride?.ending) {
+      this.ride = null;
+      this.rig.adopt();
     }
 
     const moving = !this.settled;

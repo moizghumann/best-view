@@ -51,6 +51,10 @@ export class Ruler {
     for (const [name, value] of Object.entries({ x1: a.x, y1: a.y, x2: b.x, y2: b.y })) {
       this.line.setAttribute(name, String(value));
     }
-    this.label.style.translate = `${(a.x + b.x) / 2}px ${(a.y + b.y) / 2}px`;
+    // Beside a steep line, and above a flat one, so it never covers what is measured.
+    const flat = Math.abs(a.x - b.x) > Math.abs(a.y - b.y);
+    const [x, y] = [(a.x + b.x) / 2, (a.y + b.y) / 2];
+    this.label.style.translate = flat
+      ? `calc(${x}px - 50% - 16px) calc(${Math.min(a.y, b.y)}px - 100% - 12px)` : `${x}px calc(${y}px - 50%)`;
   }
 }

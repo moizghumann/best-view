@@ -115,6 +115,14 @@ export class Panel {
     this.spot.style.top = `${((1 - at.y) / 2) * 100}%`;
   }
 
+  /** How the photo on screen compares with the view, also while the view moves. */
+  compare(measure: Seen['measure'], away: number | null) {
+    element('angle').textContent = `${Math.round(measure?.angle ?? 180)}°`;
+    element('away').textContent = away === null ? '' : `${Math.round(away)} m`;
+    element('away').parentElement!.hidden = away === null;
+    this.point(measure?.inPhoto ?? null);
+  }
+
   private describe({ photo, place, measure, away, held, others, title }: Seen) {
     this.images[this.front]!.alt = `Drone photo ${photo.id}: ${place}`;
     this.images[1 - this.front]!.alt = '';
@@ -123,11 +131,8 @@ export class Panel {
     element('place').textContent = place;
     element('name').textContent = photo.id;
     element('flight').textContent = String(photo.flight);
-    element('angle').textContent = `${Math.round(measure?.angle ?? 180)}°`;
-    element('away').textContent = away === null ? '' : `${Math.round(away)} m`;
-    element('away').parentElement!.hidden = away === null;
+    this.compare(measure, away);
     element('release').hidden = !held;
-    this.point(measure?.inPhoto ?? null);
     this.offer(title, others);
   }
 

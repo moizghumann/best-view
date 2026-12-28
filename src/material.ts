@@ -15,6 +15,8 @@ export class Material {
   /** The choice to go back to when the photo is taken away. */
   private rest = 0;
   private run = 0;
+  /** Where the switch is gliding to, or null while it rests or is held. */
+  private goal: number | null = null;
 
   constructor(stops: string[], onChange: (value: number) => void) {
     this.onChange = onChange;
@@ -43,6 +45,7 @@ export class Material {
       if (!dragged && Math.abs(moved) < DRAG) return;
       dragged = true;
       this.run++;
+      this.goal = null;
       const track = root.clientWidth * (stops.length - 1) / stops.length;
       this.put(Math.min(Math.max(from.value + moved / track, 0), 1));
       this.onChange(this.now);
@@ -54,11 +57,26 @@ export class Material {
       this.choose(dragged ? Math.round(this.now * (stops.length - 1))
         : Math.min(Math.floor((event.clientX - box.left) / box.width * stops.length), stops.length - 1));
     });
-    root.addEventListener('pointercancel', () => { from = null; });
+    root.addEventListener('pointercancel', () => {
+      if (from && dragged) this.choose(Math.round(this.now * (stops.length - 1)));
+      from = null;
+    });
+    root.addEventListener('keydown', (event) => {
+      const by = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+      if (!by) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const next = Math.min(Math.max(Math.round((this.goal ?? this.now) * (stops.length - 1)) + by, 0), stops.length - 1);
+      this.choose(next);
+      this.buttons[next]!.focus();
+    });
     this.put(0);
   }
 
   get value() { return this.now; }
+
+  /** Whether the photo is on its way out. */
+  get leaving() { return this.goal !== null && this.goal <= this.last; }
 
   /** Where the photo starts to fade in. */
   get last() { return (this.buttons.length - 2) / (this.buttons.length - 1); }
@@ -75,6 +93,8 @@ export class Material {
   leave() { this.choose(this.rest); }
 
   private glide(value: number) {
+    if (this.goal === value) return;                       // already on its way
+    this.goal = value;
     const from = this.now;
     const run = ++this.run;
     const length = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : GLIDE_MS;
@@ -86,6 +106,7 @@ export class Material {
       this.put(t === 1 ? value : from + (value - from) * (1 - (1 - t) ** 3));
       this.onChange(this.now);
       if (t < 1) requestAnimationFrame(step);
+      else this.goal = null;
     };
     requestAnimationFrame(step);
   }

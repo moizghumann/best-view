@@ -10,6 +10,9 @@ const CENTRE_MS = 260;
 const NEAREST = 7;
 /** The view stays this far above the ground, in metres. */
 const LOWEST = 1.5;
+/** Further out than this, it also stays above the trees and roofs: this much higher per metre. */
+const CLEAR_FROM = 25;
+const CLEAR = 0.25;
 /** Within this many metres of the centre line, the pointer is on the tower. */
 const ON_TOWER = 9;
 
@@ -124,7 +127,8 @@ export class Rig {
   private limit(stand: Stand) {
     stand.aim = MathUtils.clamp(stand.aim, 0, this.height);
     stand.radius = MathUtils.clamp(stand.radius, NEAREST, this.farthest);
-    const lowest = Math.acos(MathUtils.clamp((LOWEST - stand.aim) / stand.radius, -1, 1));
+    const floor = LOWEST + Math.max(stand.radius - CLEAR_FROM, 0) * CLEAR;
+    const lowest = Math.acos(MathUtils.clamp((floor - stand.aim) / stand.radius, -1, 1));
     stand.tilt = MathUtils.clamp(stand.tilt, 0.12, Math.min(lowest, Math.PI * 0.8));
   }
 

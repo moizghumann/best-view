@@ -150,7 +150,7 @@ function start(tower: Tower, clouds: Clouds) {
       seen = { view, target };
       raise(view, target);
       if (!panel.photo) return;
-      panel.point(target && measure(panel.photo, view, target).inPhoto);
+      panel.compare(target && measure(panel.photo, view, target), target && panel.photo.position.distanceTo(target));
       joinRings();
     },
     onSettle(view, target) {
@@ -164,7 +164,7 @@ function start(tower: Tower, clouds: Clouds) {
       setTimeout(() => overlay.classList.remove('landing'), 400);
       drawOverlay();
     },
-    onGrab() { if (laid) material.leave(); },
+    onGrab: () => lift(),
     onOpen: open,
     onPoint(point) { ruler.add(point); },
     onHover(photo, x, y) {
@@ -197,16 +197,43 @@ function start(tower: Tower, clouds: Clouds) {
     viewer.flyTo(photo);
   };
 
+  /** Takes the photo off at once, because the view is about to move away from it. */
+  const lift = () => {
+    if (!laid) return;
+    overlay.classList.add('landing');
+    setTimeout(() => overlay.classList.remove('landing'), 400);
+    clear();
+    material.leave();
+  };
+
+  const clear = () => {
+    laid = null;
+    landed = false;
+    document.body.classList.remove('laid');
+    viewer.setSharp(false);
+    joinRings();
+    drawOverlay();
+  };
+
+  /** The photo on screen. Where none matches the view, the one taken closest to it. */
+  const nearest = () => {
+    if (panel.photo || !seen) return panel.photo;
+    const { view, target } = seen;
+    const far = (photo: Photo) => photo.position.distanceTo(view.position);
+    return (target && otherAngles(photos, view, target, null, 1)[0])
+      ?? photos.reduce((a, b) => (far(b) < far(a) ? b : a));
+  };
+
   const material = new Material(mesh ? ['Points', '3D model', 'Photo'] : ['Points', 'Photo'], (value) => {
     if (mesh) void viewer.setModel(mesh, Math.min(value / 0.5, 1));
     if (value > material.last) {
-      if (!laid && panel.photo) lay(panel.photo);
+      if (!laid && !material.leaving) {
+        if (playing) strip.stop();
+        const photo = nearest();
+        if (photo) lay(photo);
+      }
     } else if (laid) {
-      laid = null;
-      landed = false;
-      document.body.classList.remove('laid');
-      viewer.setSharp(false);
-      joinRings();
+      clear();
     }
     drawOverlay();
   });
@@ -220,7 +247,7 @@ function start(tower: Tower, clouds: Clouds) {
   const showCaptures = () => viewer.showCaptures(flights.checked || peeking || playing);
   const strip = new Strip(photos, {
     onSeek(at, plays) {
-      if (laid) material.leave();
+      lift();
       playing = plays;
       document.body.classList.toggle('playing', playing);
       showCaptures();
@@ -299,8 +326,12 @@ function start(tower: Tower, clouds: Clouds) {
   const keys: Record<string, () => void> = {
     ArrowLeft: () => step(-1),
     ArrowRight: () => step(1),
-    Escape: release,
-    f: () => { if (panel.photo) panel.onFly(panel.photo); },
+    Escape: () => {
+      if (playing) strip.stop();
+      else if (ruled.checked) ruled.click();
+      else release();
+    },
+    f: () => material.choose(-1),
     l: () => lamp.click(),
     m: () => ruled.click(),
     1: () => material.choose(0),
@@ -312,7 +343,7 @@ function start(tower: Tower, clouds: Clouds) {
     const onButton = event.key === ' '
       && (event.target instanceof HTMLButtonElement || event.target instanceof HTMLInputElement);
     if (onButton || event.metaKey || event.ctrlKey || event.altKey || document.querySelector('dialog[open]')) return;
-    const act = keys[event.key];
+    const act = keys[event.key.length === 1 ? event.key.toLowerCase() : event.key];
     if (!act) return;
     event.preventDefault();
     act();
