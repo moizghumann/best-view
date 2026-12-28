@@ -21,6 +21,8 @@ const GLIDE_MS = 130;
 const FOLLOW_MS = 900;
 /** Wider softens the background more. */
 const LENS = 0.005;
+/** Moving views are never drawn with fewer points than this. */
+const FEWEST = 1_000_000;
 /** How close to a point a click has to be. */
 const CLICK_PIXELS = 5;
 /** How long the scene takes to appear, in seconds. */
@@ -300,7 +302,7 @@ export class Viewer {
 
     const moving = !this.settled;
     if (moving && passed < 500) {
-      if (passed > SLOW_FRAME_MS) this.share = Math.max(this.share * 0.85, 0.2);
+      if (passed > SLOW_FRAME_MS) this.share = Math.max(this.share * 0.85, Math.min(FEWEST / this.cloud.count, 1));
       else if (passed < 13) this.share = Math.min(this.share * 1.03, 1);
     }
     if (this.dirty || this.pipeline.unfinished) {
