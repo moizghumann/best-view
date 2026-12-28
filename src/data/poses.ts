@@ -7,6 +7,12 @@ export interface PosesFile {
   source: 'dji' | 'odm' | 'made-up';
   origin: { lat: number; lon: number; alt: number };
   tower: { center: [x: number, z: number]; height: number };
+  /** The reconstructed tower. Without it the app draws the stand-in. */
+  model?: {
+    /** PLY point clouds in world axes: the tower itself, and everything around it. */
+    tower: string;
+    surroundings: string;
+  };
   photos: {
     id: string;
     full: string;
@@ -37,6 +43,7 @@ export interface Tower {
   /** Where the tower's centre line meets height 0. */
   center: Vector3;
   height: number;
+  model: PosesFile['model'] | null;
   photos: Photo[];
 }
 
@@ -84,13 +91,25 @@ export function parsePoses(raw: unknown): Tower {
   if (!isObject(raw.tower)) throw new Error('tower is missing');
   const [x, z] = numbers(raw.tower.center, 2, 'tower center') as [number, number];
   const height = positive(raw.tower.height, 'tower height');
+  if (raw.model !== undefined && !isObject(raw.model)) throw new Error('model must be an object');
   if (!Array.isArray(raw.photos) || raw.photos.length === 0) throw new Error('there are no photos');
   return {
     source: raw.source as Tower['source'],
     center: new Vector3(x, 0, z),
     height,
+    model: raw.model ? {
+      tower: text(raw.model.tower, 'model tower'),
+      surroundings: text(raw.model.surroundings, 'model surroundings'),
+    } : null,
     photos: raw.photos.map(parsePhoto),
   };
+}
+
+/** How far, in radians, a photo leans from level. Clockwise is positive. */
+export function photoRoll({ quaternion }: Photo): number {
+  const right = new Vector3(1, 0, 0).applyQuaternion(quaternion);
+  const up = new Vector3(0, 1, 0).applyQuaternion(quaternion);
+  return Math.atan2(-right.y, up.y);
 }
 
 export const towerFileUrl = (base: string, path: string): string =>

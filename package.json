@@ -10,7 +10,9 @@
     "test": "vitest run",
     "placeholder": "node scripts/make-placeholder.ts",
     "poses": "node scripts/dji-to-poses.ts",
-    "plot": "node scripts/plot-poses.ts"
+    "plot": "node scripts/plot-poses.ts",
+    "reconstruct": "scripts/reconstruct.sh",
+    "odm": "node scripts/odm-to-poses.ts"
   },
   "dependencies": {
     "@fontsource/barlow": "^6.0.1",

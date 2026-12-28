@@ -9,7 +9,7 @@ import type { View } from '../match/picker.ts';
 import { findTarget } from '../match/target.ts';
 import { Captures } from './captures.ts';
 import { aimPoint, fittedFov, flightPath } from './framing.ts';
-import { buildTower, type TowerModel } from './tower.ts';
+import type { TowerModel } from './tower.ts';
 
 const SETTLE_MS = 150;
 const FLIGHT_MS = 1100;
@@ -19,6 +19,8 @@ const GLIDE_MS = 130;
 interface Events {
   /** The view has stopped moving. `target` is what it looks at, or null when it faces away. */
   onSettle(view: View, target: Vector3 | null): void;
+  /** The person has started to move the view. */
+  onGrab(): void;
   /** A photo in the capture layer was double-clicked. */
   onOpen(photo: Photo): void;
   onHover(photo: Photo | null, x: number, y: number): void;
@@ -44,7 +46,7 @@ export class Viewer {
   private readonly lastAim = new Vector3();
   private flight: ((now: number) => void) | null = null;
 
-  constructor(host: HTMLElement, tower: Tower, events: Events) {
+  constructor(host: HTMLElement, tower: Tower, model: TowerModel, events: Events) {
     this.host = host;
     this.tower = tower;
     this.events = events;
@@ -52,7 +54,7 @@ export class Viewer {
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     host.prepend(this.renderer.domElement);
 
-    this.model = buildTower(tower.center, tower.height);
+    this.model = model;
     this.captures = new Captures(tower.photos, () => { this.dirty = true; });
     this.scene.add(this.model.group, this.captures.group);
     this.addSurroundings();
@@ -62,7 +64,10 @@ export class Viewer {
     this.controls.minDistance = 2;
     this.controls.maxDistance = tower.height * 6;
     this.controls.maxPolarAngle = Math.PI * 0.68;
-    this.controls.addEventListener('start', () => { this.flight = null; });
+    this.controls.addEventListener('start', () => {
+      this.flight = null;
+      events.onGrab();
+    });
     const { center, height } = tower;
     this.controls.target.copy(center).setY(height * 0.5);
     this.camera.position.copy(center).add(new Vector3(height * 0.8, height * 0.62, height * 1.05));
@@ -170,8 +175,12 @@ export class Viewer {
       mesh.receiveShadow = true;
       this.scene.add(mesh);
     };
-    flat(new CircleGeometry(height * 20, 64), '#a3ab93', -0.05);
-    flat(new PlaneGeometry(22, 22), '#c9c7bc', 0);
+    if (this.tower.model) {                                // it brings its own ground, which is not flat
+      flat(new CircleGeometry(height * 20, 64), '#a3ab93', -1.5);
+    } else {
+      flat(new CircleGeometry(height * 20, 64), '#a3ab93', -0.05);
+      flat(new PlaneGeometry(22, 22), '#c9c7bc', 0);
+    }
 
     this.scene.add(new HemisphereLight('#eaf3f8', '#8d9480', 1.9));
     const sun = new DirectionalLight('#fff6e6', 2.6);

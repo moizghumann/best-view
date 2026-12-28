@@ -9,11 +9,20 @@
   </head>
   <body>
     <main id="view" aria-label="3D tower. Drag to orbit, right-drag to pan, scroll to zoom.">
-      <fieldset id="modes">
-        <legend class="unseen">What to show</legend>
-        <label><input type="radio" name="mode" value="best" checked /><span>Best view</span></label>
-        <label><input type="radio" name="mode" value="captures" /><span>Capture layer</span></label>
-      </fieldset>
+      <img id="overlay" alt="" hidden />
+      <div id="switches">
+        <fieldset id="modes">
+          <legend class="unseen">What to show</legend>
+          <label><input type="radio" name="mode" value="best" checked /><span>Best view</span></label>
+          <label><input type="radio" name="mode" value="captures" /><span>Capture layer</span></label>
+        </fieldset>
+        <fieldset id="towers" hidden>
+          <legend class="unseen">Which tower to draw</legend>
+          <label><input type="radio" name="tower" value="real" /><span>Real tower</span></label>
+          <label><input type="radio" name="tower" value="stand-in" /><span>Stand-in</span></label>
+        </fieldset>
+      </div>
+      <label id="strength" hidden>3D <input type="range" min="0" max="100" value="50" aria-label="Photo strength" /> Photo</label>
       <div class="reticle" id="aim" aria-hidden="true"></div>
       <div id="hint" hidden></div>
     </main>
@@ -32,6 +41,7 @@
         </dl>
         <div id="actions">
           <button id="fly" type="button">Fly to this photo</button>
+          <button id="lay" type="button">Lay it over the 3D view</button>
           <button id="release" type="button" hidden>Back to best match</button>
         </div>
       </div>

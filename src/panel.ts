@@ -17,10 +17,12 @@ export class Panel {
   private held = false;
 
   onFly: (photo: Photo) => void = () => {};
+  onLay: (photo: Photo) => void = () => {};
   onRelease: () => void = () => {};
 
   constructor() {
     element('fly').addEventListener('click', () => { if (this.drawn) this.onFly(this.drawn); });
+    element('lay').addEventListener('click', () => { if (this.drawn) this.onLay(this.drawn); });
     element('release').addEventListener('click', () => this.onRelease());
   }
 

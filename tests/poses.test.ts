@@ -1,5 +1,7 @@
 import { expect, test } from 'vitest';
-import { parsePoses, towerFileUrl } from '../src/data/poses.ts';
+import { MathUtils } from 'three';
+import { djiQuaternion } from '../src/data/dji.ts';
+import { parsePoses, photoRoll, towerFileUrl } from '../src/data/poses.ts';
 import { madeUpPoses } from '../fixtures/madeUpTower.ts';
 
 const valid = () => JSON.parse(JSON.stringify(madeUpPoses()));
@@ -36,4 +38,12 @@ test('image paths hang off the base URL, with or without a trailing slash', () =
   expect(towerFileUrl('/tower', 'thumbs/a.jpg')).toBe('/tower/thumbs/a.jpg');
   expect(towerFileUrl('https://cdn.example.com/t1/', 'photos/a.jpg'))
     .toBe('https://cdn.example.com/t1/photos/a.jpg');
+});
+
+test('roll is how far a photo leans, whichever way it looks', () => {
+  const photo = parsePoses(valid()).photos[0]!;
+  photo.quaternion.copy(djiQuaternion(130, -40, 0));
+  expect(photoRoll(photo)).toBeCloseTo(0);
+  photo.quaternion.copy(djiQuaternion(130, -40, 5));
+  expect(photoRoll(photo)).toBeCloseTo(MathUtils.degToRad(5));
 });

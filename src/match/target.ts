@@ -1,6 +1,8 @@
 import { Object3D, Ray, Raycaster, Vector3 } from 'three';
 
 const raycaster = new Raycaster();
+/** Metres. A reconstructed tower is loose points, so passing this close to one counts as a hit. */
+raycaster.params.Points.threshold = 0.2;
 
 /**
  * The point on the tower that a view is looking at. When the middle of the view misses the tower,
