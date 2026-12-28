@@ -64,3 +64,20 @@ export function pickBest(
     && bestCost > scorePhoto(current, view, target) - SWITCH_MARGIN) return current;
   return best;
 }
+
+/** Other good photos of the target, best first, each from a clearly different side. */
+export function otherAngles(
+  photos: Photo[], view: View, target: Vector3, shown: Photo, count: number, apart = 14,
+): Photo[] {
+  const side = (photo: Photo) => photo.position.clone().sub(target);
+  const chosen = [shown];
+  const ranked = photos
+    .map((photo) => ({ photo, cost: scorePhoto(photo, view, target) }))
+    .filter(({ cost }) => cost < Infinity)
+    .sort((a, b) => a.cost - b.cost);
+  for (const { photo } of ranked) {
+    if (chosen.length > count) break;
+    if (chosen.every((c) => side(c).angleTo(side(photo)) * DEG > apart)) chosen.push(photo);
+  }
+  return chosen.slice(1);
+}

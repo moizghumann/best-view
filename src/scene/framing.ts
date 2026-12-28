@@ -10,7 +10,7 @@ export function fittedFov(vfov: number, photoAspect: number, windowAspect: numbe
 /** The point on the photo's centre line nearest the tower: what to orbit around from there. */
 export function aimPoint(photo: Photo, center: Vector3, height: number): Vector3 {
   const forward = new Vector3(0, 0, -1).applyQuaternion(photo.quaternion);
-  return findTarget(photo.position, forward, [], center, height)
+  return findTarget(photo.position, forward, null, center, height)
     ?? photo.position.clone().addScaledVector(forward, 10);
 }
 

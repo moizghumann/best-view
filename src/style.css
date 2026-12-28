@@ -1,12 +1,19 @@
+/* Colour belongs to the photographs. Everything the app itself draws is black, white or grey. */
 :root {
-  --ink: #16242d;
-  --quiet: #51626d;
-  --panel: #f3f6f7;
-  --line: #ccd6db;
-  --mark: #ffd21a;
-  font: 400 1rem/1.5 Barlow, sans-serif;
-  color: var(--ink);
-  background: var(--panel);
+  --white: #fff;
+  --text: #ededed;
+  --quiet: #a3a3a3;
+  --raised: #1c1c1c;
+  --raised-more: #2a2a2a;
+  --line: rgb(255 255 255 / 0.12);
+  --edge: 1.5rem;
+  --radius: 4px;
+  --serif: Georgia, 'Gelasio', 'Times New Roman', serif;
+  font: 400 0.8125rem/1.6 'Inter Variable', system-ui, sans-serif;
+  color: var(--text);
+  background: #000;
+  color-scheme: dark;
+  -webkit-font-smoothing: antialiased;
 }
 
 * { box-sizing: border-box; }
@@ -15,103 +22,121 @@
 body {
   margin: 0;
   height: 100dvh;
+  overflow: hidden;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(22rem, 42vw, 52rem);
+  grid-template-columns: minmax(0, 1fr) clamp(22rem, 41vw, 48rem);
 }
 
-#view { position: relative; overflow: hidden; }
-#view canvas { display: block; outline: none; touch-action: none; }
+#canvas { position: fixed; inset: 0; width: 100vw; height: 100dvh; display: block; outline: none; touch-action: none; }
+#stage { position: relative; pointer-events: none; }
 
-#switches { position: absolute; top: 1rem; left: 1rem; display: flex; flex-wrap: wrap; gap: 0.6rem; }
-fieldset {
-  margin: 0;
-  padding: 0.25rem;
-  border: 0;
-  border-radius: 0.5rem;
-  background: var(--panel);
+h1, h2, h3 { margin: 0; font-weight: 400; }
+h1, h2 { font-family: var(--serif); color: var(--white); }
+
+#top {
+  position: fixed;
+  top: var(--edge);
+  left: var(--edge);
   display: flex;
-  font-weight: 500;
+  align-items: baseline;
+  gap: 2.25rem;
 }
-fieldset label { cursor: pointer; }
-fieldset input { position: absolute; opacity: 0; }
-fieldset span { display: block; padding: 0.35rem 0.9rem; border-radius: 0.3rem; }
-fieldset input:checked + span { background: var(--ink); color: #fff; }
+h1 { font-size: 1.125rem; line-height: 1.5; }
+#views { display: flex; gap: 1.5rem; }
 
-/* Fills the view the way the photo's own frame does, so the two line up. */
-#overlay {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  opacity: 0.5;
-  pointer-events: none;
+.switch { display: flex; align-items: center; gap: 0.5rem; color: var(--quiet); cursor: pointer; transition: color 0.15s; }
+.switch:hover, .switch:has(:checked) { color: var(--text); }
+.switch input {
+  appearance: none;
+  position: relative;
+  width: 1.5rem;
+  height: 0.875rem;
+  margin: 0;
+  border-radius: 1rem;
+  background: rgb(255 255 255 / 0.18);
+  cursor: pointer;
+  transition: background 0.15s;
 }
-#strength {
+.switch input::after {
+  content: '';
   position: absolute;
-  bottom: 1rem;
-  left: 1rem;
-  padding: 0.5rem 0.9rem;
-  border-radius: 0.5rem;
-  background: var(--panel);
+  inset: 2px auto 2px 2px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #000;
+  transition: translate 0.15s;
+}
+.switch input:checked { background: var(--white); }
+.switch input:checked::after { translate: 0.625rem; }
+
+#facts {
+  position: fixed;
+  left: var(--edge);
+  bottom: var(--edge);
+  margin: 0;
+  display: flex;
+  gap: 1.5rem;
+  color: var(--quiet);
+  font-variant-numeric: tabular-nums;
+}
+#facts b { font-weight: 400; color: var(--text); margin-right: 0.35rem; }
+
+/* Fills the stage the way the photo's own frame does, so the two line up. */
+#overlay { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0.5; }
+#strength {
+  position: fixed;
+  left: var(--edge);
+  bottom: calc(var(--edge) + 2.5rem);
   display: flex;
   align-items: center;
-  gap: 0.6rem;
-  font-weight: 500;
+  gap: 0.75rem;
 }
-#strength input { accent-color: var(--ink); }
+#strength input { width: 12rem; accent-color: #fff; }
 
-/* The same ring marks the middle of the 3D view and that spot in the photo. */
-.reticle {
+/* The same ring marks the middle of the 3D view and that spot in the photo. A line joins them. */
+.ring {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 2.25rem;
-  height: 2.25rem;
+  width: 1.75rem;
+  height: 1.75rem;
   translate: -50% -50%;
-  border: 3px solid var(--mark);
+  border: 1.5px solid #fff;
   border-radius: 50%;
-  outline: 1.5px solid var(--ink);
-  box-shadow: inset 0 0 0 1.5px var(--ink);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.45), inset 0 0 0 1px rgb(0 0 0 / 0.45);
   pointer-events: none;
 }
+#link { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
+#link line { stroke: #fff; stroke-width: 1; stroke-opacity: 0.55; }
+#link:not(.shown) { visibility: hidden; }
 
 #hint {
-  position: absolute;
-  top: 1.1rem;
-  left: 0.9rem;
-  padding: 0.3rem 0.6rem;
-  border-radius: 0.3rem;
-  background: var(--ink);
-  color: #fff;
-  font-size: 0.9rem;
+  position: fixed;
+  top: 1rem;
+  left: 1rem;
+  padding: 0.25rem 0.6rem;
+  border-radius: var(--radius);
+  background: var(--white);
+  color: #000;
   white-space: nowrap;
   pointer-events: none;
+  z-index: 3;
 }
 
-#panel { display: flex; flex-direction: column; overflow-y: auto; }
-
-#frame {
+#panel {
   position: relative;
-  flex: none;
-  aspect-ratio: 1.5;
-  overflow: hidden;
-  background: #dde5e9;
+  padding: var(--edge) var(--edge) var(--edge) 2.5rem;
+  overflow-y: auto;
+  scrollbar-width: none;
+  background: linear-gradient(to right, transparent, rgb(0 0 0 / 0.72) 18%);
 }
-#frame img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  opacity: 0;
-  transition: opacity 0.25s;
-}
+
+#frame { position: relative; aspect-ratio: 1.5; overflow: hidden; border-radius: var(--radius); background: #0d0d0d; }
+#frame img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity 0.35s; }
 /* The incoming photo fades in over the outgoing one, so nothing shows through. */
 #frame img.shown { opacity: 1; z-index: 1; }
-#frame img:not(.shown) { transition-delay: 0.25s; transition-duration: 0s; }
-#frame .reticle { z-index: 2; transition: left 0.2s, top 0.2s; }
-#frame[aria-busy] .reticle { visibility: hidden; }
+#frame img:not(.shown) { transition-delay: 0.35s; transition-duration: 0s; }
+#frame .ring { z-index: 2; }
 
 #message {
   position: absolute;
@@ -123,44 +148,51 @@ fieldset input:checked + span { background: var(--ink); color: #fff; }
   text-align: center;
   text-wrap: balance;
   overflow-wrap: anywhere;
+  color: var(--quiet);
 }
 
-#about { padding: 1.5rem; }
-h1 { margin: 0; font-size: 2rem; font-weight: 600; line-height: 1.15; }
-dl { margin: 1.25rem 0 1.5rem; display: flex; gap: 2.5rem; }
+#about { padding-top: 1.75rem; }
+h2 { font-size: 1.75rem; line-height: 1.2; text-wrap: balance; }
+dl { margin: 0.85rem 0 1.5rem; display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; }
+dl div { display: flex; gap: 0.35rem; white-space: nowrap; }
 dt { color: var(--quiet); }
-dd { margin: 0; font-size: 1.35rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+dd { margin: 0; font-variant-numeric: tabular-nums; }
 
-#actions { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+#actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 button {
-  padding: 0.55rem 1.1rem;
-  border: 1.5px solid var(--ink);
-  border-radius: 0.4rem;
-  background: var(--ink);
-  color: #fff;
+  padding: 0.5rem 0.85rem;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--raised);
+  color: var(--text);
   font: inherit;
   font-weight: 500;
   cursor: pointer;
+  transition: background 0.15s;
 }
-button:hover { background: #2a3f4c; }
-#lay, #release { background: transparent; color: var(--ink); }
-#lay:hover, #release:hover { background: #e2eaed; }
+button:hover { background: var(--raised-more); }
+#fly { background: var(--white); color: #111; }
+#fly:hover { background: #dcdcdc; }
 
-button:focus-visible, #strength input:focus-visible, fieldset input:focus-visible + span {
-  outline: 3px solid var(--mark);
-  outline-offset: 2px;
-  box-shadow: 0 0 0 2px var(--ink);
-}
+#others { margin-top: 2.25rem; }
+h3 { font-size: inherit; color: var(--quiet); }
+#others ul { list-style: none; margin: 0.6rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; }
+#others button { display: block; width: 100%; padding: 0; background: none; }
+#others img { display: block; width: 100%; aspect-ratio: 1.5; object-fit: cover; border-radius: var(--radius); opacity: 0.7; transition: opacity 0.15s; }
+#others button:hover img { opacity: 1; }
 
-#source { margin: auto 1.5rem 1.25rem; margin-inline-start: 1.5rem; color: var(--quiet); }
+:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 @media (max-width: 52rem) {
+  :root { --edge: 1rem; }
   body { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); }
-  #panel { max-height: 55dvh; }
+  #panel { max-height: 52dvh; padding: 0 var(--edge) var(--edge); background: linear-gradient(transparent, #000 20%); }
+  #facts { display: none; }
+  h2 { font-size: 1.375rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #frame img, #frame .reticle { transition: none; }
+  *, ::after { transition: none !important; }
 }

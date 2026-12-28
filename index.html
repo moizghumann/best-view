@@ -3,49 +3,53 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#000000" />
     <title>Best view</title>
     <link rel="icon" href="data:," />
     <script type="module" src="/src/main.ts"></script>
   </head>
   <body>
-    <main id="view" aria-label="3D tower. Drag to orbit, right-drag to pan, scroll to zoom.">
+    <canvas id="canvas" tabindex="0" aria-label="3D tower. Drag to orbit, right-drag to pan, scroll to zoom, double-click to look closer."></canvas>
+    <main id="stage">
       <img id="overlay" alt="" hidden />
-      <div id="switches">
-        <fieldset id="modes">
-          <legend class="unseen">What to show</legend>
-          <label><input type="radio" name="mode" value="best" checked /><span>Best view</span></label>
-          <label><input type="radio" name="mode" value="captures" /><span>Capture layer</span></label>
-        </fieldset>
-        <fieldset id="towers" hidden>
-          <legend class="unseen">Which tower to draw</legend>
-          <label><input type="radio" name="tower" value="real" /><span>Real tower</span></label>
-          <label><input type="radio" name="tower" value="stand-in" /><span>Stand-in</span></label>
-        </fieldset>
-      </div>
-      <label id="strength" hidden>3D <input type="range" min="0" max="100" value="50" aria-label="Photo strength" /> Photo</label>
-      <div class="reticle" id="aim" aria-hidden="true"></div>
-      <div id="hint" hidden></div>
+      <div class="ring" id="aim" aria-hidden="true" hidden></div>
     </main>
+    <svg id="link" aria-hidden="true"><line /></svg>
+    <header id="top">
+      <h1>Best view</h1>
+      <div id="views">
+        <label class="switch"><input type="checkbox" id="lamp" checked /><span>Photo light</span></label>
+        <label class="switch"><input type="checkbox" id="flights" /><span>Flights</span></label>
+      </div>
+    </header>
+    <p id="facts" aria-live="off"></p>
+    <label id="strength" hidden>3D <input type="range" min="0" max="100" value="50" aria-label="Photo strength" /> Photo</label>
     <aside id="panel" aria-label="Matching photo">
       <div id="frame">
         <img alt="" />
         <img alt="" />
-        <div class="reticle" id="spot" aria-hidden="true" hidden></div>
+        <div class="ring" id="spot" aria-hidden="true" hidden></div>
         <p id="message">Loading the tower</p>
       </div>
       <div id="about" hidden>
-        <h1 id="name" aria-live="polite"></h1>
+        <h2 id="place" aria-live="polite"></h2>
         <dl>
-          <div><dt>Flight</dt><dd id="flight"></dd></div>
-          <div><dt>Angle from your view</dt><dd id="angle"></dd></div>
+          <div><dd id="angle"></dd><dt>off your view</dt></div>
+          <div><dd id="away"></dd><dt>from the camera</dt></div>
+          <div><dd id="name"></dd><dt id="flight"></dt></div>
         </dl>
         <div id="actions">
           <button id="fly" type="button">Fly to this photo</button>
           <button id="lay" type="button">Lay it over the 3D view</button>
           <button id="release" type="button" hidden>Back to best match</button>
         </div>
+        <section id="others" hidden>
+          <h3>Other angles</h3>
+          <ul></ul>
+        </section>
       </div>
-      <p id="source"></p>
     </aside>
+    <div id="hint" hidden></div>
   </body>
 </html>

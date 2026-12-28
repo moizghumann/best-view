@@ -2,15 +2,15 @@ import { describe, expect, test } from 'vitest';
 import { Quaternion, Vector3 } from 'three';
 import { madeUpPoses } from '../fixtures/madeUpTower.ts';
 import { parsePoses, type Photo } from '../src/data/poses.ts';
-import { measure, pickBest, scorePhoto } from '../src/match/picker.ts';
+import { measure, otherAngles, pickBest, scorePhoto } from '../src/match/picker.ts';
 import { findTarget } from '../src/match/target.ts';
-import { buildTower } from '../src/scene/tower.ts';
+import { solidOf, standInClouds } from '../src/scene/cloud.ts';
 
 const tower = parsePoses(madeUpPoses());
-const { solids } = buildTower(tower.center, tower.height);
+const solid = solidOf(standInClouds(tower.center, tower.height));
 const forward = (q: Quaternion) => new Vector3(0, 0, -1).applyQuaternion(q);
 const targetFrom = (position: Vector3, direction: Vector3) =>
-  findTarget(position, direction, solids, tower.center, tower.height);
+  findTarget(position, direction, solid, tower.center, tower.height);
 
 /** A photo at `position` that looks at `at`. */
 function photo(id: string, position: Vector3, at: Vector3): Photo {
@@ -97,4 +97,21 @@ test('one slow orbit never switches back to a photo it has just left', () => {
   }
   const returns = history.filter((id, i) => i > 1 && history[i - 2] === id);
   expect(returns).toEqual([]);
+});
+
+test('other angles all show the target, and none is close to another', () => {
+  const position = tower.center.clone().add(new Vector3(30, 24, 0));
+  const view = { position, vfov: 0.81 };
+  const target = targetFrom(position, tower.center.clone().setY(21).sub(position).normalize())!;
+  const shown = pickBest(tower.photos, view, target)!;
+  const others = otherAngles(tower.photos, view, target, shown, 4);
+  expect(others.length).toBeGreaterThan(1);
+  for (const [i, a] of [shown, ...others].entries()) {
+    expect(measure(a, view, target).inPhoto).not.toBeNull();
+    for (const b of others.slice(i)) {
+      if (a !== b) {
+        expect(a.position.clone().sub(target).angleTo(b.position.clone().sub(target))).toBeGreaterThan(0.24);
+      }
+    }
+  }
 });

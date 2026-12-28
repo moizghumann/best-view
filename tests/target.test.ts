@@ -1,13 +1,13 @@
 import { expect, test } from 'vitest';
 import { Vector3 } from 'three';
-import { buildTower } from '../src/scene/tower.ts';
+import { solidOf, standInClouds } from '../src/scene/cloud.ts';
 import { findTarget } from '../src/match/target.ts';
 
 const center = new Vector3(12, 0, -8);
 const height = 45;
-const tower = buildTower(center, height);
+const solid = solidOf(standInClouds(center, height));
 const target = (from: Vector3, to: Vector3) =>
-  findTarget(from, to.clone().sub(from).normalize(), tower.solids, center, height);
+  findTarget(from, to.clone().sub(from).normalize(), solid, center, height);
 
 test('a view of the tower lands on its near side', () => {
   const from = center.clone().add(new Vector3(30, 20, 0));
@@ -18,11 +18,11 @@ test('a view of the tower lands on its near side', () => {
 });
 
 test('looking between the struts still lands on the tower, not on what is behind it', () => {
-  // Sweep down the lattice in small steps: the target must never jump.
+  // Sweep down the lattice in small steps: the target moves by a cell at most.
   let last: Vector3 | null = null;
   for (let y = 26; y > 24; y -= 0.05) {
     const hit = target(center.clone().add(new Vector3(30, y, 0.3)), center.clone().setY(y))!;
-    if (last) expect(hit.distanceTo(last)).toBeLessThan(0.5);
+    if (last) expect(hit.distanceTo(last)).toBeLessThan(1.5);
     last = hit;
   }
 });

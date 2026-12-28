@@ -1,24 +1,10 @@
-import { BufferAttribute, BufferGeometry, Color, Group, Points, PointsMaterial } from 'three';
+import { BufferAttribute, BufferGeometry, Group, Points, ShaderMaterial, type Vector3 } from 'three';
 import { readPly, type Points as Cloud } from '../data/ply.ts';
-import type { TowerModel } from './tower.ts';
+import { Solid } from '../match/solid.ts';
+import { LOOK_GLSL, type Look } from './look.ts';
+import { sketchTower } from './sketch.ts';
 
-/** How wide each point is drawn, in metres. */
-const TOWER_POINT = 0.07;
-const SURROUNDINGS_POINT = 0.25;
-
-function linear(rgb: Uint8Array): Uint16Array {
-  const color = new Color();
-  const table = Uint16Array.from({ length: 256 }, (_, v) =>
-    Math.round(color.setRGB(v / 255, 0, 0, 'srgb').r * 65535));
-  return Uint16Array.from(rgb, (v) => table[v]!);
-}
-
-function draw({ xyz, rgb }: Cloud, size: number): Points {
-  const geometry = new BufferGeometry();
-  geometry.setAttribute('position', new BufferAttribute(xyz, 3));
-  geometry.setAttribute('color', new BufferAttribute(linear(rgb), 3, true));
-  return new Points(geometry, new PointsMaterial({ size, vertexColors: true }));
-}
+export interface Clouds { tower: Cloud; surroundings: Cloud }
 
 async function load(url: string): Promise<Cloud> {
   const response = await fetch(url);
@@ -26,11 +12,123 @@ async function load(url: string): Promise<Cloud> {
   return readPly(new Uint8Array(await response.arrayBuffer()));
 }
 
-/** The reconstructed tower and what stands around it, as coloured points. */
-export async function loadCloud(towerUrl: string, surroundingsUrl: string): Promise<TowerModel> {
-  const [near, far] = await Promise.all([load(towerUrl), load(surroundingsUrl)]);
-  const tower = draw(near, TOWER_POINT);
-  const group = new Group();
-  group.add(tower, draw(far, SURROUNDINGS_POINT));
-  return { group, solids: [tower] };
+/** The reconstructed tower and what stands around it. */
+export async function loadClouds(model: { tower: string; surroundings: string }): Promise<Clouds> {
+  const [tower, surroundings] = await Promise.all([load(model.tower), load(model.surroundings)]);
+  return { tower, surroundings };
+}
+
+export const standInClouds = (center: Vector3, height: number): Clouds => sketchTower(center, height);
+
+export const solidOf = ({ tower, surroundings }: Clouds): Solid => new Solid([
+  { xyz: tower.xyz, cell: 1, least: tower.xyz.length > 3e6 ? 6 : 1 },
+  { xyz: surroundings.xyz, cell: 1.5, least: surroundings.xyz.length > 3e6 ? 3 : 1 },
+]);
+
+const VERTEX = /* glsl */`
+  ${LOOK_GLSL}
+  attribute vec4 paint;
+  uniform float width;
+  uniform float perMetre;
+  uniform vec2 widthLimits;
+  uniform float swell;
+  uniform float isTower;
+  varying vec3 vColor;
+
+  void main() {
+    vec3 world = position;
+    // The tower draws itself from the ground up, then the land spreads out from its foot.
+    float wait = isTower > 0.5
+      ? position.y / towerHeight * 1.3
+      : 0.7 + distance(position.xz, center.xz) / 250.0 * 2.4;
+    float shown = clamp((reveal - wait - paint.a * 0.35) / 0.55, 0.0, 1.0);
+    shown = 1.0 - pow(1.0 - shown, 3.0);
+    world.y -= (1.0 - shown) * 2.0;
+
+    vec4 seen = viewMatrix * vec4(world, 1.0);
+    gl_Position = projectionMatrix * seen;
+    float sparse = isTower > 0.5 ? 1.0 : 1.0 + distance(position.xz, center.xz) / 110.0;
+    gl_PointSize = clamp(width * sparse * swell * perMetre / -seen.z, widthLimits.x, widthLimits.y);
+    if (shown <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    vColor = lookAt(toLinear(paint.rgb), position, isTower) * mix(2.2, 1.0, shown) * shown;
+  }
+`;
+
+const FRAGMENT = /* glsl */`
+  varying vec3 vColor;
+  void main() {
+    vec2 off = gl_PointCoord - 0.5;
+    if (dot(off, off) > 0.25) discard;
+    gl_FragColor = vec4(vColor, 1.0);
+  }
+`;
+
+/** One cloud. Its points are in random order, so drawing fewer of them thins it evenly. */
+class DrawnCloud {
+  readonly points: Points<BufferGeometry, ShaderMaterial>;
+  private readonly count: number;
+
+  constructor({ xyz, rgb }: Cloud, look: Look, isTower: boolean, width: number) {
+    this.count = xyz.length / 3;
+    const paint = new Uint8Array(this.count * 4);
+    for (let i = 0; i < this.count; i++) {
+      paint[i * 4] = rgb[i * 3]!;
+      paint[i * 4 + 1] = rgb[i * 3 + 1]!;
+      paint[i * 4 + 2] = rgb[i * 3 + 2]!;
+      paint[i * 4 + 3] = (i * 157) & 255;                  // a different wait for each point
+    }
+    const geometry = new BufferGeometry();
+    geometry.setAttribute('position', new BufferAttribute(xyz, 3));
+    geometry.setAttribute('paint', new BufferAttribute(paint, 4, true));
+    this.points = new Points(geometry, new ShaderMaterial({
+      uniforms: {
+        ...look,
+        width: { value: width },
+        perMetre: { value: 1 },
+        widthLimits: { value: [1, 40] },
+        swell: { value: 1 },
+        isTower: { value: isTower ? 1 : 0 },
+      },
+      vertexShader: VERTEX,
+      fragmentShader: FRAGMENT,
+    }));
+    this.points.frustumCulled = false;
+  }
+
+  /** `share` of the points, each wider to make up for the missing ones. */
+  thin(share: number) {
+    this.points.geometry.setDrawRange(0, Math.ceil(this.count * share));
+    this.points.material.uniforms.swell!.value = 1 / Math.sqrt(share);
+  }
+
+  scale(perMetre: number, pixelRatio: number) {
+    const { uniforms } = this.points.material;
+    uniforms.perMetre!.value = perMetre;
+    uniforms.widthLimits!.value = [pixelRatio, 40 * pixelRatio];
+  }
+}
+
+/** Metres between neighbouring points on a surface, judged from how many there are. */
+const spacing = (points: number, squareMetres: number) => Math.sqrt(squareMetres / Math.max(points, 1));
+
+export class CloudView {
+  readonly group = new Group();
+  readonly count: number;
+  private readonly parts: DrawnCloud[];
+
+  constructor({ tower, surroundings }: Clouds, look: Look) {
+    const [near, far] = [tower.xyz.length / 3, surroundings.xyz.length / 3];
+    this.count = near + far;
+    this.parts = [
+      new DrawnCloud(tower, look, true, Math.max(spacing(near, 900) * 1.5, 0.025)),
+      new DrawnCloud(surroundings, look, false, Math.min(spacing(far, 90_000) * 1.6, 0.6)),
+    ];
+    this.group.add(...this.parts.map((part) => part.points));
+  }
+
+  thin(share: number) { this.parts.forEach((part) => part.thin(share)); }
+
+  scale(perMetre: number, pixelRatio: number) {
+    this.parts.forEach((part) => part.scale(perMetre, pixelRatio));
+  }
 }

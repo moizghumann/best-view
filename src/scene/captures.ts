@@ -1,26 +1,34 @@
 import {
-  Color, ConeGeometry, CylinderGeometry, DataArrayTexture, DoubleSide, DynamicDrawUsage, Group,
-  InstancedBufferAttribute, InstancedMesh, LinearFilter, Matrix4, MeshBasicMaterial, PlaneGeometry,
-  Raycaster, RGBAFormat, ShaderMaterial, SRGBColorSpace, UnsignedByteType, Vector3,
+  BufferAttribute, BufferGeometry, DataArrayTexture, DoubleSide, DynamicDrawUsage, Group,
+  InstancedBufferAttribute, InstancedMesh, LinearFilter, LineSegments, Matrix4, NormalBlending,
+  PlaneGeometry, Raycaster, RGBAFormat, ShaderMaterial, SRGBColorSpace, UnsignedByteType, Vector3,
+  type DepthTexture, type IUniform, type Vector2,
 } from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Photo } from '../data/poses.ts';
 import { cardWidth } from './framing.ts';
 
 const THUMB = { width: 192, height: 128 };
-const POINTER = new Color('#16242d');
-const MARKED = new Color('#ffd21a');
+/** Points on each photo's outline: four lines from the camera to the corners of its card. */
+const LINES = 8;
+
+interface Behind { depth: IUniform<DepthTexture | null>; resolution: IUniform<Vector2> }
+
+const HIDDEN = /* glsl */`
+  uniform highp sampler2D depth;
+  uniform vec2 resolution;
+  bool hidden() { return gl_FragCoord.z > texture2D(depth, gl_FragCoord.xy / resolution).x + 1e-7; }
+`;
 
 /**
- * Every photo, drawn where it was taken and turned the way the camera was turned, with an arrow
- * showing where it points. All cards share one draw call and all arrows another.
+ * Every photo, hung in front of the spot it was taken from and turned the way the camera was
+ * turned, with lines back to the lens showing where it points. A thin line follows each flight.
  */
 export class Captures {
   readonly group = new Group();
   private readonly photos: Photo[];
   private readonly size: number;
   private readonly cards: InstancedMesh<PlaneGeometry, ShaderMaterial>;
-  private readonly arrows: InstancedMesh;
+  private readonly lines: LineSegments<BufferGeometry, ShaderMaterial>;
   private readonly thumbs: DataArrayTexture;
   private readonly marks: InstancedBufferAttribute;
   private readonly onChange: () => void;
@@ -29,13 +37,13 @@ export class Captures {
   private hovered: Photo | null = null;
   private loading = false;
 
-  constructor(photos: Photo[], onChange: () => void) {
+  constructor(photos: Photo[], behind: Behind, onChange: () => void) {
     this.photos = photos;
     this.onChange = onChange;
     this.size = cardWidth(photos);
     const count = photos.length;
 
-    const pixels = new Uint8Array(THUMB.width * THUMB.height * 4 * count).fill(200);
+    const pixels = new Uint8Array(THUMB.width * THUMB.height * 4 * count).fill(40);
     this.thumbs = new DataArrayTexture(pixels, THUMB.width, THUMB.height, count);
     this.thumbs.format = RGBAFormat;
     this.thumbs.type = UnsignedByteType;
@@ -50,7 +58,7 @@ export class Captures {
       Float32Array.from(photos, (_, i) => i), 1));
     this.cards = new InstancedMesh(plane, new ShaderMaterial({
       side: DoubleSide,
-      uniforms: { thumbs: { value: this.thumbs }, marked: { value: MARKED } },
+      uniforms: { ...behind, thumbs: { value: this.thumbs } },
       vertexShader: /* glsl */`
         attribute float layer;
         attribute float mark;
@@ -64,34 +72,58 @@ export class Captures {
           gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
         }`,
       fragmentShader: /* glsl */`
+        ${HIDDEN}
         precision highp sampler2DArray;
         uniform sampler2DArray thumbs;
-        uniform vec3 marked;
         varying vec2 vUv;
         varying float vLayer;
         varying float vMark;
         void main() {
+          if (hidden()) discard;
           vec3 color = texture(thumbs, vec3(vUv.x, 1.0 - vUv.y, floor(vLayer + 0.5))).rgb;
-          vec2 edge = min(vUv, 1.0 - vUv) * vec2(1.5, 1.0);
-          float border = step(min(edge.x, edge.y), vMark > 0.5 ? 0.08 : 0.03);
-          color = mix(color, vMark > 0.5 ? marked : vec3(1.0), border);
+          vec2 edge = min(vUv, 1.0 - vUv) / fwidth(vUv);
+          float border = 1.0 - smoothstep(vMark > 0.5 ? 2.0 : 0.6, vMark > 0.5 ? 3.0 : 1.6, min(edge.x, edge.y));
+          color *= vMark > 0.5 ? 1.15 : 0.5;
+          color = mix(color, vec3(vMark > 0.5 ? 1.0 : 0.3), border);
           gl_FragColor = vec4(color, 1.0);
-          #include <colorspace_fragment>
         }`,
     }), count);
+    this.cards.instanceMatrix.setUsage(DynamicDrawUsage);
 
-    const stem = new CylinderGeometry(0.018, 0.018, 0.9, 6).translate(0, 0.45, 0);
-    const head = new ConeGeometry(0.07, 0.24, 10).translate(0, 1.02, 0);
-    this.arrows = new InstancedMesh(
-      mergeGeometries([stem, head]).rotateX(-Math.PI / 2), new MeshBasicMaterial(), count);
+    this.lines = new LineSegments(new BufferGeometry(), new ShaderMaterial({
+      uniforms: { ...behind },
+      transparent: true,
+      depthWrite: false,
+      blending: NormalBlending,
+      vertexShader: /* glsl */`
+        attribute float strength;
+        varying float vStrength;
+        void main() {
+          vStrength = strength;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }`,
+      fragmentShader: /* glsl */`
+        ${HIDDEN}
+        varying float vStrength;
+        void main() {
+          gl_FragColor = vec4(vec3(1.0), vStrength * (hidden() ? 0.12 : 1.0));
+        }`,
+    }));
+    const route = this.route();
+    const total = count * LINES + route.length;
+    const position = new BufferAttribute(new Float32Array(total * 3), 3);
+    const strength = new BufferAttribute(new Float32Array(total), 1);
+    route.forEach((p, i) => {
+      position.setXYZ(count * LINES + i, p.x, p.y, p.z);
+      strength.setX(count * LINES + i, 0.3);
+    });
+    this.lines.geometry.setAttribute('position', position);
+    this.lines.geometry.setAttribute('strength', strength);
+    this.lines.frustumCulled = false;
 
-    for (const mesh of [this.cards, this.arrows]) {
-      mesh.instanceMatrix.setUsage(DynamicDrawUsage);
-      this.group.add(mesh);
-    }
+    this.group.add(this.cards, this.lines);
     photos.forEach((_, i) => this.place(i));
     this.cards.computeBoundingSphere();
-    this.arrows.computeBoundingSphere();
     this.group.visible = false;
   }
 
@@ -123,7 +155,7 @@ export class Captures {
   /** Hides cards the viewer is standing in, which would otherwise block the view. */
   hideNear(eye: Vector3) {
     const near = new Set<number>();
-    this.photos.forEach((p, i) => { if (p.position.distanceTo(eye) < this.size) near.add(i); });
+    this.photos.forEach((p, i) => { if (p.position.distanceTo(eye) < this.size * 2) near.add(i); });
     const changed = [...near].filter((i) => !this.hidden.has(i))
       .concat([...this.hidden].filter((i) => !near.has(i)));
     if (!changed.length) return;
@@ -135,9 +167,18 @@ export class Captures {
   /** The photo under the pointer, if any. */
   pick(raycaster: Raycaster): Photo | null {
     if (!this.group.visible) return null;
-    const hit = raycaster.intersectObjects([this.cards, this.arrows], false)
-      .find((h) => !this.hidden.has(h.instanceId!));
+    const hit = raycaster.intersectObject(this.cards, false).find((h) => !this.hidden.has(h.instanceId!));
     return hit ? this.photos[hit.instanceId!]! : null;
+  }
+
+  /** The line each flight followed, as pairs of points. Gaps in a flight are left open. */
+  private route(): Vector3[] {
+    const pairs: Vector3[] = [];
+    for (let i = 1; i < this.photos.length; i++) {
+      const [a, b] = [this.photos[i - 1]!, this.photos[i]!];
+      if (a.flight === b.flight && a.position.distanceTo(b.position) < 12) pairs.push(a.position, b.position);
+    }
+    return pairs;
   }
 
   private refresh(changed: (Photo | null)[]) {
@@ -147,20 +188,29 @@ export class Captures {
 
   private place(i: number) {
     const photo = this.photos[i]!;
-    const strong = photo === this.marked;
-    const lit = strong || photo === this.hovered;
-    const width = this.hidden.has(i) ? 0 : this.size * (strong ? 1.35 : 1);
-    const matrix = new Matrix4();
-    this.cards.setMatrixAt(i, matrix.compose(
-      photo.position, photo.quaternion, new Vector3(width, width / photo.aspect, 1)));
-    this.arrows.setMatrixAt(i, matrix.compose(
-      photo.position, photo.quaternion, new Vector3(width, width, width)));
-    this.arrows.setColorAt(i, lit ? MARKED : POINTER);
+    const lit = photo === this.marked || photo === this.hovered;
+    const width = this.hidden.has(i) ? 0 : this.size * (photo === this.marked ? 1.35 : 1);
+    const height = width / photo.aspect;
+    const reach = height / 2 / Math.tan(photo.vfov / 2);
+    const place = new Matrix4().compose(photo.position, photo.quaternion, new Vector3(1, 1, 1));
+    const card = new Vector3(0, 0, -reach).applyMatrix4(place);
+    this.cards.setMatrixAt(i, new Matrix4().compose(card, photo.quaternion, new Vector3(width, height, 1)));
     this.marks.setX(i, lit ? 1 : 0);
     this.marks.needsUpdate = true;
     this.cards.instanceMatrix.needsUpdate = true;
-    this.arrows.instanceMatrix.needsUpdate = true;
-    this.arrows.instanceColor!.needsUpdate = true;
+
+    const position = this.lines.geometry.getAttribute('position') as BufferAttribute;
+    const strength = this.lines.geometry.getAttribute('strength') as BufferAttribute;
+    [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([sx, sy], corner) => {
+      const at = i * LINES + corner * 2;
+      const p = new Vector3(sx! * width / 2, sy! * height / 2, -reach).applyMatrix4(place);
+      position.setXYZ(at, photo.position.x, photo.position.y, photo.position.z);
+      position.setXYZ(at + 1, p.x, p.y, p.z);
+      strength.setX(at, lit ? 1 : 0.28);
+      strength.setX(at + 1, lit ? 1 : 0.28);
+    });
+    position.needsUpdate = true;
+    strength.needsUpdate = true;
   }
 
   private async loadThumb(photo: Photo, layer: number) {
