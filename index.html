@@ -20,7 +20,7 @@
       <symbol id="icon-pause" viewBox="0 0 14 14"><path d="M4.5 2.5v9M9.5 2.5v9" class="thick" /></symbol>
     </svg>
 
-    <main id="stage">
+    <main id="stage" class="tile">
       <canvas id="canvas" tabindex="0" aria-label="3D tower. Drag to orbit, right-drag to pan, scroll to zoom, double-click to look closer."></canvas>
       <img id="overlay" alt="" />
       <div class="ring" id="aim" aria-hidden="true" hidden></div>
@@ -32,10 +32,11 @@
     <header id="top">
       <h1 aria-label="Best view"><svg class="icon"><use href="#icon-mark" /></svg><span id="wordmark" aria-hidden="true">BEST VIEW</span></h1>
       <p id="facts"></p>
+      <a id="download" hidden download>Download OBJ<svg class="icon"><use href="#icon-save" /></svg></a>
     </header>
 
     <aside id="panel" aria-label="Matching photo">
-      <div id="frame">
+      <div id="frame" class="tile">
         <img alt="" />
         <img alt="" />
         <div class="ring" id="spot" aria-hidden="true" hidden></div>
@@ -43,39 +44,38 @@
         <button id="closer" type="button" aria-label="Look closer at this photo" hidden></button>
       </div>
       <div id="about" hidden>
-        <h2 id="place" aria-live="polite"></h2>
-        <div id="actions">
+        <div class="tile" id="title">
+          <h2 id="place" aria-live="polite"></h2>
           <button id="fly" type="button" class="white">Fly to photo<svg class="icon"><use href="#icon-go" /></svg></button>
           <button id="back" type="button">Back to 3D</button>
           <button id="release" type="button" hidden>Back to best match</button>
         </div>
         <dl>
-          <div><dt>Angle off your view</dt><dd id="angle"></dd></div>
-          <div><dt>Distance from the drone</dt><dd id="away"></dd></div>
-          <div><dt>Photo</dt><dd id="name"></dd></div>
-          <div><dt>Flight</dt><dd id="flight"></dd></div>
+          <div class="tile"><dt>Off your view</dt><dd id="angle"></dd></div>
+          <div class="tile"><dt>From the drone</dt><dd id="away"></dd></div>
+          <div class="tile"><dt>Photo</dt><dd id="name"></dd></div>
+          <div class="tile"><dt>Flight</dt><dd id="flight"></dd></div>
         </dl>
       </div>
-      <section id="others" hidden>
+      <section id="others" class="tile" hidden>
         <h3></h3>
-        <ul></ul>
+        <div id="angles"><ul></ul></div>
       </section>
     </aside>
 
-    <footer id="console">
-      <div id="tools">
-        <div id="material" role="radiogroup" aria-label="Draw the tower as"><i></i></div>
-        <label><input type="checkbox" id="lamp" checked />Photo light<svg class="icon"><use href="#icon-plus" /></svg></label>
-        <label><input type="checkbox" id="flights" />Flight paths<svg class="icon"><use href="#icon-plus" /></svg></label>
-        <label><input type="checkbox" id="measure" />Measure<svg class="icon"><use href="#icon-plus" /></svg></label>
+    <section id="view" class="tile" aria-label="What to draw">
+      <div id="material" role="radiogroup" aria-label="Draw the tower as"><i></i></div>
+      <label><input type="checkbox" id="lamp" checked />Photo light<svg class="icon"><use href="#icon-plus" /></svg></label>
+      <label><input type="checkbox" id="flights" />Flight paths<svg class="icon"><use href="#icon-plus" /></svg></label>
+      <label><input type="checkbox" id="measure" />Measure<svg class="icon"><use href="#icon-plus" /></svg></label>
+    </section>
+
+    <footer id="console" aria-label="Every photo, in the order it was taken">
+      <button id="play" class="tile" type="button" aria-label="Play the flights"><svg class="icon go"><use href="#icon-play" /></svg><svg class="icon wait"><use href="#icon-pause" /></svg></button>
+      <div>
+        <div id="flight-names"></div>
+        <canvas id="strip" role="slider" tabindex="0" aria-label="Photos. A taller bar shows more of what you are looking at."></canvas>
       </div>
-      <section id="shots" aria-label="Every photo, in the order it was taken">
-        <button id="play" type="button" aria-label="Play the flights"><svg class="icon go"><use href="#icon-play" /></svg><svg class="icon wait"><use href="#icon-pause" /></svg></button>
-        <div>
-          <canvas id="strip" role="slider" tabindex="0" aria-label="Photos. A taller bar shows more of what you are looking at."></canvas>
-          <div id="flight-names"></div>
-        </div>
-      </section>
     </footer>
 
     <figure id="peek" hidden><img alt="" /><figcaption><b></b><span></span></figcaption></figure>

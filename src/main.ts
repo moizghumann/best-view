@@ -261,11 +261,9 @@ function start(tower: Tower, clouds: Clouds) {
     return fact;
   }));
   if (tower.model?.download) {
-    const link = document.createElement('a');
+    const link = element<HTMLAnchorElement>('#download');
     link.href = towerFileUrl(BASE, tower.model.download);
-    link.download = '';
-    link.innerHTML = 'Download OBJ<svg class="icon"><use href="#icon-save" /></svg>';
-    element('#facts').append(link);
+    link.hidden = false;
   }
   element('h1').addEventListener('pointerenter', () => scramble(element('#wordmark'), 'BEST VIEW'));
 

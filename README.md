@@ -28,7 +28,7 @@ The app reads only `poses.json` or `poses-odm.json` in `public/tower`, and the f
 The format is `PosesFile` in `src/data/poses.ts`. To serve them from somewhere else, set `VITE_TOWER_URL`.
 
 In the viewer, the matching photo works as a lamp: what it shows keeps its colours in 3D and the rest
-is grey. Double-click anything to look closer. The controls are right under the scene:
+is grey. Double-click anything to look closer. The controls are in the box at the top right of the scene:
 
 - how the tower is drawn: points, 3D model, or the photo laid over it. Drag the switch to see in between
 - photo light, flight paths and measuring

@@ -1,8 +1,11 @@
 import type { Photo } from './data/poses.ts';
 
 const PHOTOS_PER_SECOND = 4;
-/** Empty bars between two flights. */
-const GAP = 6;
+/** Pixels between two tiles, inside a tile beside its bars, and above the bars. */
+const GAP = 8;
+const PAD = 12;
+/** How tall the best bar is, in pixels. */
+const TALL = 36;
 /** The height of a bar whose photo does not show what is being looked at, in pixels. */
 const STUB = 3;
 /** How quickly bars rise and fall. */
@@ -26,9 +29,9 @@ export class Strip {
   private readonly names = document.getElementById('flight-names')!;
   private readonly photos: Photo[];
   private readonly events: Events;
-  /** Where each bar stands, counted in bars from the left. */
-  private readonly places: number[] = [];
-  private readonly span: number;
+  /** Where the middle of each bar is, in pixels from the left, and how far apart two of them are. */
+  private places: number[] = [];
+  private pitch = 4;
   private readonly heights: Float32Array;
   private goals: ArrayLike<number>;
   private at = 0;
@@ -41,12 +44,6 @@ export class Strip {
   constructor(photos: Photo[], events: Events) {
     this.photos = photos;
     this.events = events;
-    let place = 0;
-    photos.forEach((photo, i) => {
-      if (i && photo.flight !== photos[i - 1]!.flight) place += GAP;
-      this.places.push(place++);
-    });
-    this.span = place;
     this.heights = new Float32Array(photos.length);
     this.goals = this.heights;
 
@@ -128,7 +125,7 @@ export class Strip {
   /** The bar nearest the pointer. */
   private under(event: PointerEvent): number {
     const box = this.canvas.getBoundingClientRect();
-    const wanted = (event.clientX - box.left) / box.width * this.span - 0.5;
+    const wanted = event.clientX - box.left;
     let nearest = 0;
     this.places.forEach((place, i) => {
       if (Math.abs(place - wanted) < Math.abs(this.places[nearest]! - wanted)) nearest = i;
@@ -147,12 +144,22 @@ export class Strip {
     if (!clientWidth) return;
     canvas.width = Math.round(clientWidth * devicePixelRatio);
     canvas.height = Math.round(clientHeight * devicePixelRatio);
-    names.replaceChildren(...this.photos.flatMap((photo, i) => {
-      if (i && photo.flight === this.photos[i - 1]!.flight) return [];
+    // Each flight gets a tile, as wide as its number of photos asks for.
+    const starts = this.photos.flatMap((photo, i) =>
+      (i && photo.flight === this.photos[i - 1]!.flight ? [] : [i]));
+    const beside = starts.length * PAD * 2 + (starts.length - 1) * GAP;
+    this.pitch = (clientWidth - beside) / this.photos.length;
+    this.places = [];
+    names.replaceChildren(...starts.map((start, tile) => {
+      const end = starts[tile + 1] ?? this.photos.length;
+      const left = start * this.pitch + tile * (PAD * 2 + GAP);
+      for (let i = start; i < end; i++) this.places.push(left + PAD + (i - start + 0.5) * this.pitch);
       const name = document.createElement('span');
-      name.textContent = `Flight ${photo.flight}`;
-      name.style.left = `${this.places[i]! / this.span * clientWidth}px`;
-      return [name];
+      name.className = 'tile';
+      name.textContent = `Flight ${this.photos[start]!.flight}`;
+      name.style.left = `${left}px`;
+      name.style.width = `${(end - start) * this.pitch + PAD * 2}px`;
+      return name;
     }));
     this.wake();
   }
@@ -179,21 +186,21 @@ export class Strip {
     const context = canvas.getContext('2d')!;
     const { width, height } = canvas;
     const ratio = devicePixelRatio;
-    const pitch = width / this.span;
-    const thick = Math.max(Math.round(pitch * 0.45), 1);
+    const thick = Math.max(Math.round(this.pitch * ratio * 0.45), 1);
+    const floor = (PAD + TALL) * ratio;
     context.clearRect(0, 0, width, height);
     const bar = (place: number, tall: number, light: number, wide = thick) => {
       context.fillStyle = `rgb(255 255 255 / ${light})`;
-      context.fillRect(Math.round((place + 0.5) * pitch - wide / 2), height - tall, wide, tall);
+      context.fillRect(Math.round(place * ratio - wide / 2), floor - tall, wide, tall);
     };
     heights.forEach((good, i) => {
-      const tall = Math.round(STUB * ratio + good * (height * 0.86 - STUB * ratio));
-      bar(this.places[i]!, tall, i === this.peeked ? 1 : 0.2 + good * 0.5);
+      const tall = Math.round((STUB + good * (TALL * 0.86 - STUB)) * ratio);
+      bar(this.places[i]!, tall, i === this.peeked ? 1 : 0.3 + good * 0.5);
     });
     const [i, j] = [Math.floor(this.at), Math.min(Math.ceil(this.at), this.photos.length - 1)];
     const place = this.places[i]! + (this.places[j]! - this.places[i]!) * (this.at - i);
-    context.clearRect(Math.round((place + 0.5) * pitch - 3.5 * ratio), 0, 7 * ratio, height);
-    bar(place, height, 1, Math.round(2 * ratio));
+    context.clearRect(Math.round((place - 3.5) * ratio), 0, 7 * ratio, height);
+    bar(place, TALL * ratio, 1, Math.round(2 * ratio));
 
     if (furthest > 0.003) requestAnimationFrame((next) => this.draw(next));
     else this.awake = false;
