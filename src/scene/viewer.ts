@@ -13,6 +13,8 @@ import { buildTower, type TowerModel } from './tower.ts';
 
 const SETTLE_MS = 150;
 const FLIGHT_MS = 1100;
+/** How quickly the view glides to a stop after a drag. */
+const GLIDE_MS = 130;
 
 interface Events {
   /** The view has stopped moving. `target` is what it looks at, or null when it faces away. */
@@ -37,6 +39,7 @@ export class Viewer {
   private dirty = true;
   private settled = false;
   private movedAt = 0;
+  private lastTick = 0;
   private readonly lastEye = new Vector3();
   private readonly lastAim = new Vector3();
   private flight: ((now: number) => void) | null = null;
@@ -56,7 +59,6 @@ export class Viewer {
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
-    this.controls.dampingFactor = 0.12;
     this.controls.minDistance = 2;
     this.controls.maxDistance = tower.height * 6;
     this.controls.maxPolarAngle = Math.PI * 0.68;
@@ -109,6 +111,9 @@ export class Viewer {
 
   private tick(now: number) {
     this.flight?.(now);
+    // OrbitControls eases per frame. Scale it by time so it feels the same at any frame rate.
+    this.controls.dampingFactor = 1 - Math.exp(-(now - this.lastTick) / GLIDE_MS);
+    this.lastTick = now;
     this.controls.update();
     const { position } = this.camera;
     const aim = this.controls.target;
