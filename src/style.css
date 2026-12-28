@@ -35,7 +35,7 @@ body {
 h1, h2, h3, p, dl, dd, figure { margin: 0; font-weight: 400; }
 h2 { font: 400 28px/32px var(--serif); color: var(--white); text-wrap: balance; }
 
-.icon { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.1; }
+.icon { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.2; }
 .icon .full { fill: currentColor; stroke: none; }
 symbol .full { fill: currentColor; stroke: none; }
 symbol .thick { stroke-width: 2; }
@@ -75,6 +75,8 @@ body.measuring #canvas { cursor: crosshair; }
 h1 { display: flex; align-items: center; gap: 8px; color: var(--white); font: 400 13px/16px var(--mono); letter-spacing: 1.5px; white-space: pre; cursor: default; }
 #wordmark { opacity: 0.72; }
 #facts { display: flex; gap: 24px; color: var(--quiet); white-space: nowrap; font-size: 13px; }
+#facts { transition: opacity var(--settle); }
+body.laid #facts { opacity: 0; visibility: hidden; }
 #facts b { font-weight: 400; color: var(--text); margin-right: 6px; }
 #facts a { display: inline-flex; align-items: center; gap: 6px; color: var(--quiet); text-decoration: none; transition: color var(--quick); }
 #facts a:hover { color: var(--white); }
@@ -201,6 +203,18 @@ body.playing #frame img:not(.shown) { transition-delay: 0.12s; transition-durati
 
 /* Whole rows only. */
 @media (max-height: 63rem) { #others li:nth-child(n + 4) { display: none; } }
+
+/* A short window keeps one row of other angles in sight. */
+@media (max-height: 52rem) and (min-width: 52.01rem) {
+  body { grid-template-columns: minmax(0, 1fr) clamp(24rem, 60dvh, 44rem); }
+  #panel { padding-block: 16px; }
+  h2 { font-size: 24px; line-height: 28px; }
+  #about { padding-top: 20px; }
+  dl { margin: 8px 0 16px; gap: 0 16px; }
+  #others { margin-top: 24px; }
+  #others ul { margin-top: 8px; }
+  #others img { margin-bottom: 6px; }
+}
 
 @media (max-width: 80rem) {
   :root { --edge: 24px; }
