@@ -14,6 +14,7 @@ export interface Seen {
   /** The person opened this photo, so it stays whatever the view does. */
   held: boolean;
   others: Other[];
+  title: string;
 }
 
 /** Another photo to open, with a few words on how it differs. */
@@ -29,6 +30,8 @@ export class Panel {
   private front = 0;
   private seen: Seen | null = null;
   private drawn: Photo | null = null;
+  /** The small photos made so far, kept so that they never load twice. */
+  private readonly small = new Map<Photo, HTMLLIElement>();
 
   onFly: (photo: Photo) => void = () => {};
   /** Takes the photo off the 3D view. */
@@ -108,40 +111,45 @@ export class Panel {
     this.spot.style.top = `${((1 - at.y) / 2) * 100}%`;
   }
 
-  private describe({ photo, place, measure, away, held, others }: Seen) {
+  private describe({ photo, place, measure, away, held, others, title }: Seen) {
     this.images[this.front]!.alt = `Drone photo ${photo.id}: ${place}`;
     this.images[1 - this.front]!.alt = '';
     this.frame.style.aspectRatio = String(photo.aspect);
     this.about.hidden = element('closer').hidden = false;
     element('place').textContent = place;
     element('name').textContent = photo.id;
-    element('flight').textContent = `flight ${photo.flight}`;
+    element('flight').textContent = String(photo.flight);
     element('angle').textContent = `${Math.round(measure?.angle ?? 180)}°`;
     element('away').textContent = away === null ? '' : `${Math.round(away)} m`;
     element('away').parentElement!.hidden = away === null;
     element('release').hidden = !held;
     this.point(measure?.inPhoto ?? null);
-    this.offer('Other angles', others);
+    this.offer(title, others);
   }
 
   private offer(title: string, photos: Other[]) {
     const section = element('others');
     section.hidden = !photos.length;
     section.querySelector('h3')!.textContent = title;
-    section.querySelector('ul')!.replaceChildren(...photos.map(({ photo: other, side, turn }) => {
-      const image = new Image();
-      image.src = other.thumb;
-      image.alt = '';
-      const button = document.createElement('button');
-      button.type = 'button';
-      const [name, more] = [document.createElement('b'), document.createElement('span')];
-      name.textContent = side;
-      more.textContent = turn;
-      button.append(image, name, ' ', more);
-      button.addEventListener('click', () => this.onOpen(other));
-      const item = document.createElement('li');
-      item.append(button);
+    section.querySelector('ul')!.replaceChildren(...photos.map(({ photo, side, turn }) => {
+      const item = this.small.get(photo) ?? this.make(photo);
+      item.querySelector('b')!.textContent = side;
+      item.querySelector('span')!.textContent = turn;
       return item;
     }));
+  }
+
+  private make(photo: Photo): HTMLLIElement {
+    const image = new Image();
+    image.src = photo.thumb;
+    image.alt = '';
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.append(image, document.createElement('b'), ' ', document.createElement('span'));
+    button.addEventListener('click', () => this.onOpen(photo));
+    const item = document.createElement('li');
+    item.append(button);
+    this.small.set(photo, item);
+    return item;
   }
 }

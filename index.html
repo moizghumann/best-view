@@ -9,7 +9,7 @@
     <link rel="icon" href="data:," />
     <script type="module" src="/src/main.ts"></script>
   </head>
-  <body>
+  <body class="loading">
     <!-- One set of icons: 14 pixels, hairline strokes. -->
     <svg hidden>
       <symbol id="icon-mark" viewBox="0 0 14 14"><circle cx="7" cy="7" r="5.5" /><circle cx="7" cy="7" r="1.6" class="full" /></symbol>
@@ -44,16 +44,17 @@
       </div>
       <div id="about" hidden>
         <h2 id="place" aria-live="polite"></h2>
-        <dl>
-          <div><dd id="angle"></dd><dt>off your view</dt></div>
-          <div><dd id="away"></dd><dt>from the camera</dt></div>
-          <div><dd id="name"></dd><dt id="flight"></dt></div>
-        </dl>
         <div id="actions">
           <button id="fly" type="button" class="white">Fly to photo<svg class="icon"><use href="#icon-go" /></svg></button>
           <button id="back" type="button">Back to 3D</button>
           <button id="release" type="button" hidden>Back to best match</button>
         </div>
+        <dl>
+          <div><dt>Angle off your view</dt><dd id="angle"></dd></div>
+          <div><dt>Distance from the drone</dt><dd id="away"></dd></div>
+          <div><dt>Photo</dt><dd id="name"></dd></div>
+          <div><dt>Flight</dt><dd id="flight"></dd></div>
+        </dl>
       </div>
       <section id="others" hidden>
         <h3></h3>
@@ -62,22 +63,17 @@
     </aside>
 
     <footer id="console">
+      <div id="tools">
+        <div id="material" role="radiogroup" aria-label="Draw the tower as"><i></i></div>
+        <label><input type="checkbox" id="lamp" checked />Photo light<svg class="icon"><use href="#icon-plus" /></svg></label>
+        <label><input type="checkbox" id="flights" />Flight paths<svg class="icon"><use href="#icon-plus" /></svg></label>
+        <label><input type="checkbox" id="measure" />Measure<svg class="icon"><use href="#icon-plus" /></svg></label>
+      </div>
       <section id="shots" aria-label="Every photo, in the order it was taken">
         <button id="play" type="button" aria-label="Play the flights"><svg class="icon go"><use href="#icon-play" /></svg><svg class="icon wait"><use href="#icon-pause" /></svg></button>
         <div>
           <canvas id="strip" role="slider" tabindex="0" aria-label="Photos. A taller bar shows more of what you are looking at."></canvas>
           <div id="flight-names"></div>
-        </div>
-      </section>
-      <section id="look" aria-label="How to draw the tower">
-        <div>
-          <div id="material" role="slider" tabindex="0" aria-label="From points to photo" aria-valuemin="0" aria-valuemax="100"><canvas></canvas><i></i></div>
-          <div id="stops"></div>
-        </div>
-        <div id="adds">
-          <label><input type="checkbox" id="lamp" checked />Photo light<svg class="icon"><use href="#icon-plus" /></svg></label>
-          <label><input type="checkbox" id="flights" />Flight paths<svg class="icon"><use href="#icon-plus" /></svg></label>
-          <label><input type="checkbox" id="measure" />Measure<svg class="icon"><use href="#icon-plus" /></svg></label>
         </div>
       </section>
     </footer>

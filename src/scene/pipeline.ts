@@ -1,14 +1,14 @@
 import {
-  DepthTexture, FloatType, HalfFloatType, NearestFilter, NoBlending, OrthographicCamera, Mesh,
-  PlaneGeometry, RGBAFormat, Scene, ShaderMaterial, Vector2, WebGLRenderTarget,
+  DepthTexture, FloatType, HalfFloatType, LinearFilter, NearestFilter, NoBlending, OrthographicCamera, Mesh,
+  Matrix4, PlaneGeometry, RGBAFormat, Scene, ShaderMaterial, Vector2, Vector3, WebGLRenderTarget,
   type IUniform, type PerspectiveCamera, type WebGLRenderer,
 } from 'three';
 
 /** Still frames averaged into one, each shifted by part of a pixel. */
 const SAMPLES = 32;
 
-/** Called with parts of a pixel, then parts of the lens. */
-export type Shift = (x: number, y: number, lensX: number, lensY: number) => void;
+/** Called with parts of a pixel. */
+export type Shift = (x: number, y: number) => void;
 
 const VERTEX = /* glsl */`
   varying vec2 vUv;
@@ -45,10 +45,17 @@ export class Pipeline {
   private readonly flat = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private readonly stage = new Scene();
   private readonly solid: WebGLRenderTarget;
+  private readonly lit: WebGLRenderTarget;
+  /** The softened picture, at half the size. */
+  private readonly soft: WebGLRenderTarget;
   private readonly shaded: WebGLRenderTarget;
   private kept: WebGLRenderTarget;
   private spare: WebGLRenderTarget;
   private readonly shade;
+  private readonly soften;
+  private readonly join;
+  /** The softest anything gets, in pixels. */
+  private readonly widest = { value: 0 };
   private readonly average;
   private readonly show;
   private samples = 0;
@@ -62,6 +69,9 @@ export class Pipeline {
     this.solid = target(HalfFloatType, true);
     this.solid.depthTexture = new DepthTexture(1, 1, FloatType);
     this.depth.value = this.solid.depthTexture;
+    this.lit = target(HalfFloatType, false);
+    this.soft = target(HalfFloatType, false);
+    this.soft.texture.minFilter = this.soft.texture.magFilter = LinearFilter;
     this.shaded = target(HalfFloatType, true);
     this.kept = target(FloatType, false);
     this.spare = target(FloatType, false);
@@ -73,8 +83,16 @@ export class Pipeline {
       reach: { value: 1 },
       near: { value: 0.1 },
       far: { value: 1000 },
+      widest: this.widest,
+      toWorld: { value: new Matrix4() },
+      eye: { value: new Vector3() },
+      center: { value: new Vector3() },
     }, /* glsl */`
       uniform sampler2D picture;
+      uniform float widest;
+      uniform mat4 toWorld;
+      uniform vec3 eye;
+      uniform vec3 center;
       uniform highp sampler2D depth;
       uniform vec2 resolution;
       uniform float reach;
@@ -85,9 +103,19 @@ export class Pipeline {
         float d = texture2D(depth, uv).x;
         return log2(near * far / (far - d * (far - near)));
       }
+      // How far the light of a spot spreads, in pixels.
+      float spread(float d) {
+        vec4 at = toWorld * vec4(vec3(vUv, d) * 2.0 - 1.0, 1.0);
+        vec2 spot = at.xz / at.w - center.xz;
+        vec2 from = eye.xz - center.xz;
+        float focus = length(from);
+        float past = max(-dot(spot, from / max(focus, 0.01)), 0.0);   // metres behind the tower
+        return min(widest, widest * smoothstep(9.0, 34.0, length(spot)) * past / (past + max(focus, 12.0)) * 1.6);
+      }
+      // The alpha of the result holds how soft each pixel is.
       void main() {
         float here = texture2D(depth, vUv).x;
-        if (here >= 1.0) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
+        if (here >= 1.0) { gl_FragColor = vec4(0.0, 0.0, 0.0, widest); return; }
         // Eye-dome lighting: a pixel is darker the further it lies behind its neighbours.
         float mine = away(vUv);
         float behind = 0.0;
@@ -97,7 +125,52 @@ export class Pipeline {
           behind += max(0.0, mine - away(vUv + vec2(cos(a), sin(a)) * r / resolution));
         }
         float light = exp(-behind / 8.0 * 38.0);
-        gl_FragColor = vec4(texture2D(picture, vUv).rgb * mix(0.12, 1.0, light), 1.0);
+        gl_FragColor = vec4(texture2D(picture, vUv).rgb * mix(0.12, 1.0, light), spread(here));
+      }`);
+
+    // What lies behind the tower softens with its distance, as through a lens focused on the tower.
+    // The tower, and anything in front of it, is always sharp. It works the same on every frame, so
+    // the view looks alike whether it moves or stands still. Half the size is plenty for a blur.
+    this.soften = pass({
+      picture: { value: this.lit.texture },
+      resolution: this.resolution,
+      widest: this.widest,
+      turn: { value: 0 },
+    }, /* glsl */`
+      uniform sampler2D picture;
+      uniform vec2 resolution;
+      uniform float widest;
+      uniform float turn;
+      varying vec2 vUv;
+      const int TAPS = 20;
+      void main() {
+        if (widest < 0.3) { gl_FragColor = vec4(0.0); return; }
+        vec4 here = texture2D(picture, vUv);
+        // Beside the tower, look further for something soft. Sharp things keep to themselves.
+        bool soft = here.a > 0.5;
+        float reach = soft ? here.a : widest * 0.6;
+        vec3 sum = soft ? here.rgb : here.rgb * 0.001;
+        float total = soft ? 1.0 : 0.001;
+        float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+        for (int i = 0; i < TAPS; i++) {
+          float r = sqrt((float(i) + 0.5) / float(TAPS)) * reach;
+          float a = (float(i) + noise) * 2.3999632 + turn;
+          vec4 there = texture2D(picture, vUv + vec2(cos(a), sin(a)) * r / resolution);
+          float w = smoothstep(r - 1.0, r + 1.0, there.a + 0.5) * step(0.5, there.a);
+          sum += there.rgb * w;
+          total += w;
+        }
+        gl_FragColor = vec4(sum / total, 1.0);
+      }`);
+    this.join = pass({
+      picture: { value: this.lit.texture }, soft: { value: this.soft.texture },
+    }, /* glsl */`
+      uniform sampler2D picture;
+      uniform sampler2D soft;
+      varying vec2 vUv;
+      void main() {
+        vec4 here = texture2D(picture, vUv);
+        gl_FragColor = vec4(mix(here.rgb, texture2D(soft, vUv).rgb, smoothstep(0.5, 1.8, here.a)), 1.0);
       }`);
 
     this.average = pass({
@@ -129,25 +202,27 @@ export class Pipeline {
 
   setSize(width: number, height: number, pixelRatio: number) {
     const [w, h] = [Math.round(width * pixelRatio), Math.round(height * pixelRatio)];
-    for (const target of [this.solid, this.shaded, this.kept, this.spare]) target.setSize(w, h);
+    for (const target of [this.solid, this.lit, this.shaded, this.kept, this.spare]) target.setSize(w, h);
+    this.soft.setSize(Math.ceil(w / 2), Math.ceil(h / 2));
     this.resolution.value.set(w, h);
     this.shade.material.uniforms.reach!.value = Math.max(pixelRatio * 0.8, 1);
     this.samples = 0;
   }
 
-  /** Where on the lens, from -1 to 1 each way, the next frame is seen from. The middle comes first. */
-  private get onLens(): [number, number] {
-    if (this.samples < 2) return [0, 0];
-    const [r, a] = [Math.sqrt(halton(this.samples, 5)), halton(this.samples, 7) * 2 * Math.PI];
-    return [r * Math.cos(a), r * Math.sin(a)];
-  }
-
   /** Whether standing still would still improve the picture. */
   get unfinished() { return this.samples < SAMPLES; }
 
+  /** Softens what lies behind the tower, by at most `widest` pixels. */
+  blur(camera: PerspectiveCamera, center: Vector3, widest: number) {
+    const { uniforms } = this.shade.material;
+    this.widest.value = widest;
+    (uniforms.eye!.value as Vector3).copy(camera.position);
+    (uniforms.center!.value as Vector3).copy(center);
+  }
+
   /**
    * Draws one frame. `still` adds to the frames before it; otherwise it starts over. `shift` moves
-   * the picture by a part of a pixel and the eye by a part of the lens.
+   * the picture by a part of a pixel.
    */
   render(solid: Scene, over: Scene, camera: PerspectiveCamera, still: boolean, shift: Shift) {
     const { renderer } = this;
@@ -155,7 +230,7 @@ export class Pipeline {
     this.samples++;
     shift(
       this.samples > 1 ? halton(this.samples, 2) - 0.5 : 0,
-      this.samples > 1 ? halton(this.samples, 3) - 0.5 : 0, ...this.onLens);
+      this.samples > 1 ? halton(this.samples, 3) - 0.5 : 0);
 
     renderer.setRenderTarget(this.solid);
     renderer.clear();
@@ -163,9 +238,16 @@ export class Pipeline {
 
     this.shade.material.uniforms.near!.value = camera.near;
     this.shade.material.uniforms.far!.value = camera.far;
+    (this.shade.material.uniforms.toWorld!.value as Matrix4)
+      .multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
+    renderer.setRenderTarget(this.lit);
+    this.draw(this.shade);
+    this.soften.material.uniforms.turn!.value = this.samples * 2.4;
+    renderer.setRenderTarget(this.soft);
+    this.draw(this.soften);
     renderer.setRenderTarget(this.shaded);
     renderer.clear();
-    this.draw(this.shade);
+    this.draw(this.join);
     renderer.render(over, camera);
 
     this.average.material.uniforms.kept!.value = this.kept.texture;
@@ -177,7 +259,7 @@ export class Pipeline {
     this.show.material.uniforms.picture!.value = this.kept.texture;
     renderer.setRenderTarget(null);
     this.draw(this.show);
-    shift(0, 0, 0, 0);
+    shift(0, 0);
   }
 
   private draw(quad: Mesh) {

@@ -50,12 +50,14 @@ async function load() {
   }
   start(tower, tower.model ? await loadClouds(tower.model, (share) => {
     panel.say(`Loading the tower, ${Math.round(share * 100)}%`);
+    document.body.style.setProperty('--loaded', String(share));
   }) : standInClouds(tower.center, tower.height));
 }
 
 const panel = new Panel();
 
 function start(tower: Tower, clouds: Clouds) {
+  document.body.classList.remove('loading');
   const { photos, center } = tower;
   const mesh = tower.model?.mesh;
   let seen: { view: View; target: Vector3 | null } | null = null;
@@ -88,6 +90,12 @@ function start(tower: Tower, clouds: Clouds) {
     strip.rate(target ? rate(photos, view, target, hides) : photos.map(() => 0));
   };
 
+  /** The photos the drone took next. */
+  const following = (photo: Photo) => {
+    const at = photos.indexOf(photo) + 1;
+    return photos.slice(at, at + 6);
+  };
+
   const refresh = () => {
     if (!seen) return;
     const { view, target } = seen;
@@ -96,15 +104,15 @@ function start(tower: Tower, clouds: Clouds) {
     viewer.markPhoto(photo);
     if (photo) {
       strip.show(photo);
-      if (!playing) void material.show(photo);
       void panel.show({
         photo,
         place: target ? describe(target, center, photo.position) : photo.id,
         measure: target && measure(photo, view, target),
         away: target && photo.position.distanceTo(target),
         held: held !== null,
-        others: target && !playing
-          ? otherAngles(photos, view, target, photo, 6).map((each) => other(each, view, target)) : [],
+        others: !target ? [] : (playing ? following(photo) : otherAngles(photos, view, target, photo, 6))
+          .map((each) => other(each, view, target)),
+        title: playing ? 'Next' : 'Other angles',
       });
     } else {
       const instead = target
@@ -270,7 +278,7 @@ function start(tower: Tower, clouds: Clouds) {
     joinRings();
   });
 
-  panel.onFly = () => material.glide(1);
+  panel.onFly = () => material.choose(-1);
   panel.onBack = () => material.leave();
   panel.onOpen = open;
   const zoom = new Zoom();
@@ -294,6 +302,9 @@ function start(tower: Tower, clouds: Clouds) {
     f: () => { if (panel.photo) panel.onFly(panel.photo); },
     l: () => lamp.click(),
     m: () => ruled.click(),
+    1: () => material.choose(0),
+    2: () => material.choose(mesh ? 1 : -1),
+    3: () => material.choose(-1),
     ' ': () => strip.toggle(),
   };
   addEventListener('keydown', (event) => {

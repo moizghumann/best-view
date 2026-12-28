@@ -3,17 +3,18 @@
   --white: #fff;
   --text: #eee;
   --quiet: #b5b5b5;
-  --raised: #202020;
-  --raised-more: #2b2b2b;
-  --menu: #1a1a1a;
+  /* The scene is black. The panel and the console are one lighter surface, and buttons lighter again. */
+  --surface: #1a1a1a;
+  --raised: #2a2a2a;
+  --raised-more: #353535;
+  --menu: #222;
   --line: rgb(255 255 255 / 0.09);
   --edge: 32px;
   --radius: 4px;
-  --serif: Georgia, 'Gelasio', 'Times New Roman', serif;
   --mono: 'Geist Mono Variable', ui-monospace, Menlo, monospace;
   --quick: 0.15s cubic-bezier(0.25, 0.1, 0.25, 1);
   --settle: 0.3s cubic-bezier(0.23, 1, 0.32, 1);
-  /* Three sizes of text: 13 for controls, 14 to read, 28 for the one title. */
+  /* Three sizes of text, one typeface: 13 for controls, 14 to read, 16 for the title. */
   font: 400 14px/22px 'Inter Variable', system-ui, sans-serif;
   color: var(--text);
   background: #000;
@@ -29,11 +30,11 @@ body {
   height: 100dvh;
   overflow: hidden;
   display: grid;
-  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) clamp(26rem, 39vw, 44rem);
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) clamp(22rem, 30vw, 54rem);
 }
 
 h1, h2, h3, p, dl, dd, figure { margin: 0; font-weight: 400; }
-h2 { font: 400 28px/32px var(--serif); color: var(--white); text-wrap: balance; }
+h2 { font: 500 16px/24px 'Inter Variable', system-ui, sans-serif; letter-spacing: -0.1px; color: var(--white); text-wrap: balance; }
 
 .icon { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.2; }
 .icon .full { fill: currentColor; stroke: none; }
@@ -118,7 +119,7 @@ body.laid #facts { opacity: 0; visibility: hidden; }
 }
 #hint { top: 16px; left: 16px; padding: 6px 8px; color: var(--text); }
 #length { left: 16px; padding: 8px 12px 10px; }
-#length b { display: block; font: 400 18px/26px var(--serif); color: var(--white); }
+#length b { display: block; font: 500 14px/20px 'Inter Variable', system-ui, sans-serif; color: var(--white); }
 #peek { padding: 4px 4px 0; }
 #peek img { display: block; width: 192px; aspect-ratio: 1.5; object-fit: cover; border-radius: 2px; background: #000; }
 #peek figcaption { display: flex; justify-content: space-between; padding: 8px 4px; }
@@ -126,8 +127,8 @@ body.laid #facts { opacity: 0; visibility: hidden; }
 
 /* ---- The photo ---- */
 
-#panel { padding: 24px var(--edge); border-left: 1px solid var(--line); overflow-y: auto; scrollbar-width: none; }
-#frame { position: relative; aspect-ratio: 1.5; overflow: hidden; border-radius: var(--radius); background: #0b0b0b; }
+#panel { grid-row: 1 / 3; grid-column: 2; padding: 24px; background: var(--surface); overflow-y: auto; scrollbar-width: none; }
+#frame { position: relative; aspect-ratio: 1.5; overflow: hidden; border-radius: var(--radius); background: #111; }
 #frame img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.35s; }
 /* The incoming photo fades in over the outgoing one, so nothing shows through. */
 #frame img.shown { opacity: 1; z-index: 1; }
@@ -138,59 +139,64 @@ body.laid #facts { opacity: 0; visibility: hidden; }
 #closer:focus-visible { outline-offset: -4px; }
 #message { position: absolute; inset: 0; padding: 32px; display: grid; place-content: center; text-align: center; text-wrap: balance; overflow-wrap: anywhere; color: var(--quiet); }
 
-#about { padding-top: 28px; }
-dl { margin: 12px 0 24px; display: flex; flex-wrap: wrap; gap: 0 24px; }
-dl div { display: flex; gap: 6px; white-space: nowrap; }
+#about { padding-top: 20px; }
+#actions { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 8px; }
+dl { margin: 24px 0 0; border-top: 1px solid var(--line); }
+dl div { display: flex; justify-content: space-between; gap: 16px; padding: 9px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
 dt { color: var(--quiet); }
 dd { font-variant-numeric: tabular-nums; }
-#actions { display: flex; flex-wrap: wrap; gap: 12px; }
 
 body.laid #fly, body:not(.laid) #back { display: none; }
 
-#others { margin-top: 40px; }
+#others { margin-top: 28px; }
 h3 { font-size: 14px; color: var(--quiet); }
 #others ul { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 12px; }
 #others button { display: block; width: 100%; height: auto; padding: 0; background: none; text-align: left; font: 400 13px/16px 'Inter Variable', system-ui, sans-serif; }
 #others img { display: block; width: 100%; aspect-ratio: 1.5; object-fit: cover; border-radius: var(--radius); margin-bottom: 8px; }
 #others b { font-weight: 400; color: var(--text); }
 #others span { color: var(--quiet); }
-body.playing #others, body.playing #actions { visibility: hidden; }
+/* What comes next takes the place of the other angles while a flight plays. */
+body.playing #actions { visibility: hidden; }
+body.playing #others button { pointer-events: none; }
 body.playing #frame img { transition-duration: 0.12s; }
 body.playing #frame img:not(.shown) { transition-delay: 0.12s; transition-duration: 0s; }
 
-/* ---- The console: every control, in one place ---- */
+/* ---- The console: every control, in one place, right under the scene ---- */
 
-#console { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; border-top: 1px solid var(--line); background: #000; font-size: 13px; line-height: 21px; user-select: none; -webkit-user-select: none; }
-#console section { padding: 20px var(--edge) 16px; display: flex; gap: 24px; min-width: 0; }
-#console section > div:not(#adds) { flex: 1; min-width: 0; }
+#console { position: relative; padding: 0 24px; background: var(--surface); font-size: 13px; line-height: 21px; user-select: none; -webkit-user-select: none; min-width: 0; }
+/* While the tower loads, the line above the console fills up. The controls appear with the tower. */
+#console::before { content: ''; position: absolute; top: 0; left: 0; width: 100%; height: 1px; background: #fff; scale: var(--loaded, 0) 1; transform-origin: left; opacity: 0; transition: scale 0.3s, opacity 0.6s; }
+body.loading #console::before { opacity: 1; }
+#tools, #shots { transition: opacity 0.8s; }
+body.loading :is(#tools, #shots) { opacity: 0; pointer-events: none; }
+body.loading #frame { background: none; }
 
-#play { width: 44px; height: 44px; padding: 0; justify-content: center; }
-#play .wait, #play.playing .go { display: none; }
-#play.playing .wait { display: block; }
-#strip { display: block; width: 100%; height: 44px; cursor: ew-resize; touch-action: none; }
-#flight-names { position: relative; height: 21px; margin-top: 8px; color: var(--quiet); }
-#flight-names span { position: absolute; white-space: nowrap; transition: opacity var(--quick); }
-
-#look { border-left: 1px solid var(--line); }
-#material { position: relative; height: 44px; cursor: ew-resize; touch-action: none; }
-#material canvas { display: block; width: 100%; height: 100%; border-radius: var(--radius); }
-#material i { position: absolute; top: -5px; bottom: -5px; left: 0; width: 2px; margin-left: -1px; border-radius: 1px; background: #fff; box-shadow: 0 0 0 2px #000; transition: scale var(--quick); }
-#material:hover i, #material:active i { scale: 1.5 1; }
-#stops { margin-top: 8px; display: flex; justify-content: space-between; }
-#stops button { height: 21px; padding: 0; background: none; color: var(--quiet); font: inherit; }
-#stops button.here { color: var(--white); }
+#tools { display: flex; align-items: center; gap: 28px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+/* Three choices in one switch. The lit part slides between them, and can be dragged. */
+#material { position: relative; flex: none; display: grid; grid-template-columns: repeat(var(--stops, 3), 88px); padding: 2px; border-radius: 6px; background: #0f0f0f; cursor: pointer; touch-action: none; }
+#material i { position: absolute; top: 2px; bottom: 2px; left: 2px; width: 88px; border-radius: var(--radius); background: #3a3a3a; }
+#material button { position: relative; justify-content: center; height: 28px; padding: 0; background: none; color: var(--quiet); font: 500 13px/16px 'Inter Variable', system-ui, sans-serif; scale: none; transition: color var(--quick); }
+#material button:hover, #material [aria-checked='true'] { color: var(--white); }
 
 /* One way to add something to the scene: plus. The plus turns into a cross that takes it away. */
-#adds { flex: none; width: 104px; display: flex; flex-direction: column; justify-content: space-between; }
-#adds label { display: flex; align-items: center; justify-content: space-between; color: var(--quiet); white-space: nowrap; cursor: pointer; transition: opacity var(--quick), color var(--quick); }
-#adds input { position: absolute; opacity: 0; pointer-events: none; }
-#adds .icon { transition: rotate var(--settle); }
-#adds label:has(:checked) { color: var(--white); }
-#adds :checked ~ .icon { rotate: 45deg; }
-#adds label:has(:focus-visible) { outline: 1.5px solid #fff; outline-offset: 3px; border-radius: 2px; }
+#tools label { display: flex; align-items: center; gap: 8px; color: var(--quiet); white-space: nowrap; cursor: pointer; transition: opacity var(--quick), color var(--quick); }
+#tools input { position: absolute; opacity: 0; pointer-events: none; }
+#tools .icon { transition: rotate var(--settle); }
+#tools label:has(:checked) { color: var(--white); }
+#tools :checked ~ .icon { rotate: 45deg; }
+#tools label:has(:focus-visible) { outline: 1.5px solid #fff; outline-offset: 3px; border-radius: 2px; }
+
+#shots { display: flex; gap: 20px; padding: 14px 0 10px; }
+#shots > div { flex: 1; min-width: 0; }
+#play { width: 40px; height: 40px; padding: 0; justify-content: center; }
+#play .wait, #play.playing .go { display: none; }
+#play.playing .wait { display: block; }
+#strip { display: block; width: 100%; height: 40px; cursor: ew-resize; touch-action: none; }
+#flight-names { position: relative; height: 21px; margin-top: 6px; color: var(--quiet); }
+#flight-names span { position: absolute; white-space: nowrap; }
 
 /* Pointing at one of a group quiets the others. */
-#adds:hover label:not(:hover), #stops:hover button:not(:hover), #others ul:hover button:not(:hover) { opacity: 0.5; }
+#tools:has(label:hover) label:not(:hover), #others ul:hover button:not(:hover) { opacity: 0.5; }
 
 /* ---- One photo, whole window ---- */
 
@@ -198,27 +204,15 @@ body.playing #frame img:not(.shown) { transition-delay: 0.12s; transition-durati
 #zoom.near { cursor: grab; }
 #zoom.near:active { cursor: grabbing; }
 #zoom img { width: 100%; height: 100%; object-fit: contain; user-select: none; }
-#zoom p { position: absolute; left: var(--edge); bottom: 24px; font: 400 18px/28px var(--serif); color: var(--white); text-shadow: 0 0 6px #000, 0 0 2px #000; pointer-events: none; }
+#zoom p { position: absolute; left: var(--edge); bottom: 24px; font: 500 14px/20px 'Inter Variable', system-ui, sans-serif; color: var(--white); text-shadow: 0 0 6px #000, 0 0 2px #000; pointer-events: none; }
 #zoom form { position: absolute; right: var(--edge); top: 24px; }
-
-/* Whole rows only. */
-@media (max-height: 63rem) { #others li:nth-child(n + 4) { display: none; } }
-
-/* A short window keeps one row of other angles in sight. */
-@media (max-height: 52rem) and (min-width: 52.01rem) {
-  body { grid-template-columns: minmax(0, 1fr) clamp(24rem, 60dvh, 44rem); }
-  #panel { padding-block: 16px; }
-  h2 { font-size: 24px; line-height: 28px; }
-  #about { padding-top: 20px; }
-  dl { margin: 8px 0 16px; gap: 0 16px; }
-  #others { margin-top: 24px; }
-  #others ul { margin-top: 8px; }
-  #others img { margin-bottom: 6px; }
-}
 
 @media (max-width: 80rem) {
   :root { --edge: 24px; }
   #facts > :nth-child(n + 2):not(a) { display: none; }
+  #tools { gap: 20px; }
+  #material { grid-template-columns: repeat(var(--stops, 3), 76px); }
+  #material i { width: 76px; }
 }
 
 @media (max-width: 52rem) {
@@ -226,18 +220,15 @@ body.playing #frame img:not(.shown) { transition-delay: 0.12s; transition-durati
   body { grid-template: minmax(0, 1fr) auto auto / minmax(0, 1fr); }
   #top { padding: 16px; }
   #facts { display: none; }
-  #panel { max-height: 40dvh; padding: 0 var(--edge) 16px; border: 0; }
-  h2 { font-size: 20px; line-height: 23px; }
-  #about { padding-top: 16px; }
-  dl { margin: 8px 0 16px; }
-  #others { margin-top: 24px; }
-  #console section { padding: 12px var(--edge); gap: 16px; }
-  #shots { padding-bottom: 0 !important; }
-  #strip, #play, #material { height: 32px; }
-  #play { width: 32px; }
-  #flight-names, #adds label:has(#measure) { display: none; }
-  #look { border: 0; }
-  #adds { justify-content: space-around; }
+  #console { padding: 0 16px; }
+  #tools { gap: 16px; padding: 10px 0; }
+  #tools label:has(#measure), #tools label:has(#flights) { display: none; }
+  #shots { padding: 10px 0; gap: 16px; }
+  #flight-names { display: none; }
+  #play { width: 32px; height: 32px; }
+  #strip { height: 32px; }
+  #panel { grid-row: auto; grid-column: auto; max-height: 40dvh; padding: 16px; }
+  #about { padding-top: 12px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

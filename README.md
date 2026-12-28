@@ -21,23 +21,26 @@ and then:
 
 `tower` in place of `full` uses fewer photos and is done in an hour or two.
 
-The app then shows the real tower. Move the slider to Photo to put a photo on top of the tower from
+The app then shows the real tower. Pick Photo to put a photo on top of the tower from
 where it was taken, and check that the two line up.
 
 The app reads only `poses.json` or `poses-odm.json` in `public/tower`, and the files they name.
 The format is `PosesFile` in `src/data/poses.ts`. To serve them from somewhere else, set `VITE_TOWER_URL`.
 
 In the viewer, the matching photo works as a lamp: what it shows keeps its colours in 3D and the rest
-is grey. Double-click anything to look closer. All controls are in the bar at the bottom:
+is grey. Double-click anything to look closer. The controls are right under the scene:
 
+- how the tower is drawn: points, 3D model, or the photo laid over it. Drag the switch to see in between
+- photo light, flight paths and measuring
 - a bar for every photo, taller the better it matches the view. Point at one to preview it, drag along
   them to fly with the drone, or press play
-- one slider from points, to 3D model, to photo
-- photo light, flight paths and measuring
+
+Drag to turn around the tower, scroll to zoom towards the part of it under the pointer, and drag with
+shift to move up and down it.
 
 Keys: F flies to the photo, left and right open the photos taken before and after it, space plays the
 flights, L turns the photo light on and off, M measures between two clicks, and Escape goes back to the
-best match.
+best match. 1, 2 and 3 pick points, model or photo.
 
 While developing, `?data=/another-folder` reads a different tower from `public`, and
 `?tower=stand-in` shows the stand-in.

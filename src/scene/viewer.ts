@@ -1,5 +1,4 @@
-import { MathUtils, PerspectiveCamera, Quaternion, Raycaster, Scene, Vector2, type Group, Vector3, WebGLRenderer } from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { MathUtils, Matrix4, PerspectiveCamera, Quaternion, Raycaster, Scene, Vector2, type Group, Vector3, WebGLRenderer } from 'three';
 import type { Photo, Tower } from '../data/poses.ts';
 import type { View } from '../match/picker.ts';
 import type { Solid } from '../match/solid.ts';
@@ -11,16 +10,17 @@ import { aimPoint, fittedFov, flightPath } from './framing.ts';
 import { DAYLIGHT, lampOf, makeLook, NO_MODEL, type Look } from './look.ts';
 import { loadMesh } from './mesh.ts';
 import { Pipeline, type Shift } from './pipeline.ts';
+import { Rig } from './rig.ts';
 
 const SETTLE_MS = 150;
 const FLIGHT_MS = 1400;
 const LAMP_MS = 450;
-/** How quickly the view glides to a stop after a drag. */
-const GLIDE_MS = 130;
 /** How closely the view follows the drone along a flight. */
 const FOLLOW_MS = 900;
-/** Wider softens the background more. */
-const LENS = 0.003;
+/** How much what lies behind the tower softens. */
+const LENS = 0.0034;
+/** How quickly that comes and goes when a photo is laid over the view. */
+const LENS_MS = 160;
 /**
  * Pixels between neighbouring points, at least. A still view gets every point that could be seen.
  * A moving one gets fewer when the frames come slowly.
@@ -28,6 +28,8 @@ const LENS = 0.003;
 const STILL = 0.6;
 const FINEST = 1;
 const COARSEST = 4;
+/** A very large window is drawn a little less finely, so that it moves as smoothly as a small one. */
+const MOST_PIXELS = 7e6;
 /** How close to a point a click has to be. */
 const CLICK_PIXELS = 5;
 /** Frames drawn before the opening starts. */
@@ -64,7 +66,7 @@ export class Viewer {
   private readonly scene = new Scene();
   private readonly over = new Scene();
   private readonly camera = new PerspectiveCamera(46, 1, 0.3, 1500);
-  private readonly controls: OrbitControls;
+  private readonly rig: Rig;
   private readonly cloud: CloudView;
   private readonly solid: Solid;
   /** Clicks pick points instead of moving the view. */
@@ -84,10 +86,8 @@ export class Viewer {
   private lastTick = 0;
   private readonly lastEye = new Vector3();
   private readonly lastTurn = new Quaternion();
-  /** Metres to what the view is aimed at, and how wide the lens is for each of them. */
-  private focus = 50;
   private lens = LENS;
-  private readonly lastAim = new Vector3();
+  private sharp = false;
   private flight: ((now: number) => void) | null = null;
   /** Where the drone is along a flight being played, and whether the view goes with it. */
   private ride: { eye: Vector3; aim: Vector3; follow: boolean } | null = null;
@@ -111,16 +111,8 @@ export class Viewer {
     this.captures = new Captures(tower.photos, this.pipeline, () => { this.dirty = true; });
     this.over.add(this.captures.group);
 
-    this.controls = new OrbitControls(this.camera, canvas);
-    this.controls.enableDamping = true;
-    this.controls.minDistance = 2;
-    this.controls.maxDistance = tower.height * 3.2;
-    this.controls.maxPolarAngle = Math.PI * 0.68;
-    this.controls.addEventListener('start', () => {
-      this.flight = null;
-      if (this.ride) this.ride.follow = false;
-      events.onGrab();
-    });
+    this.rig = new Rig(this.camera, tower.center, tower.height, tower.height * 3.2);
+    this.rig.listen(canvas, { onGrab: () => this.grab() });
 
     new ResizeObserver(() => this.resize()).observe(stage);
     this.resize();
@@ -164,8 +156,7 @@ export class Viewer {
 
   /** Keeps everything sharp, to compare the scene with a photo. */
   setSharp(sharp: boolean) {
-    this.lens = sharp ? 0 : LENS;
-    this.dirty = true;
+    this.sharp = sharp;
   }
 
   /**
@@ -231,16 +222,25 @@ export class Viewer {
     this.fly(photo.position, aimPoint(photo, center, height), FLIGHT_MS);
   }
 
-  /** Turns and closes in on a point, from the side the view is on now. */
+  /** Hands the view to the person, wherever it is. */
+  private grab() {
+    if (this.flight || this.ride?.follow) this.rig.adopt();
+    this.flight = null;
+    if (this.ride) this.ride.follow = false;
+    this.events.onGrab();
+  }
+
+  /** Closes in on a height of the tower, from the side the view is on now. */
   lookAt(point: Vector3) {
-    const away = this.camera.position.clone().sub(this.controls.target);
-    away.setLength(MathUtils.clamp(away.length() * 0.6, 12, 60));
-    this.fly(point.clone().add(away), point, FLIGHT_MS * 0.7);
+    this.grab();
+    this.rig.approach(point.y - this.tower.center.y, 0.55);
   }
 
   private fly(to: Vector3, toAim: Vector3, length: number) {
     const from = this.camera.position.clone();
-    const fromAim = this.controls.target.clone();
+    const fromAim = this.camera.getWorldDirection(new Vector3())
+      .multiplyScalar(this.rig.distance).add(from);
+    const aim = new Vector3();
     const path = flightPath(from, to, this.tower.center);
     const fromFov = this.camera.fov;
     const duration = calm() ? 0 : length;
@@ -250,25 +250,31 @@ export class Viewer {
       const t = duration ? MathUtils.clamp((now - start) / duration, 0, 1) : 1;
       const eased = MathUtils.smootherstep(t, 0, 1);
       this.camera.position.copy(path(eased));
-      this.controls.target.lerpVectors(fromAim, toAim, eased);
+      this.camera.lookAt(aim.lerpVectors(fromAim, toAim, eased));
       this.camera.fov = MathUtils.lerp(fromFov, MathUtils.radToDeg(this.fov()), eased);
       this.camera.updateProjectionMatrix();
-      if (t === 1) this.flight = null;
+      if (t < 1) return;
+      this.flight = null;
+      this.rig.adopt();
     };
   }
 
   /** The opening move: from high and far, down to where the whole tower fills the stage. */
   private arrive() {
     const { center, height } = this.tower;
-    const to = center.clone().add(new Vector3(height * 0.62, height * 0.95, height * 1.0));
-    const aim = center.clone().setY(height * 0.52);
-    this.controls.target.copy(aim);
+    const aim = center.clone().setY(height * 0.5);
+    const away = height / 2 / Math.tan(this.fov() / 2) * 1.3;
+    const to = aim.clone().add(new Vector3(0.62, 0.45, 1).setLength(away));
     if (calm()) {
       this.camera.position.copy(to);
+      this.camera.lookAt(aim);
+      this.rig.adopt();
       this.look.reveal.value = 100;
       return;
     }
     this.camera.position.copy(center).add(new Vector3(-height * 0.5, height * 0.55, height * 1.9));
+    this.camera.lookAt(aim);
+    this.rig.adopt();
     this.fly(to, aim, REVEAL * 1000);
   }
 
@@ -287,18 +293,16 @@ export class Viewer {
     if (this.ride?.follow) {
       const near = 1 - Math.exp(-passed / FOLLOW_MS);
       this.camera.position.lerp(this.ride.eye, near);
-      this.controls.target.lerp(this.ride.aim, near);
+      const turned = new Matrix4().lookAt(this.camera.position, this.ride.aim, this.camera.up);
+      this.camera.quaternion.slerp(new Quaternion().setFromRotationMatrix(turned), near);
+    } else if (!this.flight) {
+      this.rig.step(Math.min(passed, 100));
     }
-    // OrbitControls eases per frame. Scale it by time so it feels the same at any frame rate.
-    this.controls.dampingFactor = 1 - Math.exp(-passed / GLIDE_MS);
-    this.controls.update();
+    this.camera.updateMatrixWorld();
     const { position } = this.camera;
-    position.y = Math.max(position.y, 1);
-    const aim = this.controls.target;
-    const moved = position.distanceTo(this.lastEye) + aim.distanceTo(this.lastAim);
+    const moved = position.distanceTo(this.lastEye) + this.camera.quaternion.angleTo(this.lastTurn) * this.rig.distance;
     if (moved > 0) {
       this.lastEye.copy(position);
-      this.lastAim.copy(aim);
       this.captures.hideNear(position);
       this.dirty = true;
     }
@@ -306,7 +310,7 @@ export class Viewer {
     if (warm) this.animate(now, passed);
     else this.dirty = true;
     // Ignore the last crawl of the easing, which nobody can see.
-    if (this.flight || moved > position.distanceTo(aim) * 5e-4) {
+    if (this.flight || moved > this.rig.distance * 5e-4) {
       this.movedAt = now;
       this.settled = false;
     }
@@ -314,7 +318,6 @@ export class Viewer {
     if (!this.settled && now - this.movedAt > SETTLE_MS) {
       this.settled = true;
       const [view, target] = this.seen();
-      this.focus = target?.distanceTo(position) ?? position.distanceTo(aim);
       this.events.onSettle(view, target);
     }
 
@@ -327,6 +330,7 @@ export class Viewer {
       const ratio = this.renderer.getPixelRatio();
       const perMetre = this.stage.clientHeight * ratio / 2 / Math.tan(MathUtils.degToRad(this.camera.fov) / 2);
       this.cloud.detail(position, perMetre, ratio, moving ? this.coarse : STILL);
+      this.pipeline.blur(this.camera, this.tower.center, this.lens * perMetre);
       this.pipeline.render(this.scene, this.over, this.camera, !this.dirty, this.shift);
       this.dirty = false;
     }
@@ -335,6 +339,12 @@ export class Viewer {
   /** Steps the opening, the change of lamp, and the change between points and model. */
   private animate(now: number, passed: number) {
     const { reveal, lampMix, modelFront } = this.look;
+    const lens = this.sharp ? 0 : LENS;
+    if (this.lens !== lens) {
+      this.lens += (lens - this.lens) * (1 - Math.exp(-passed / LENS_MS));
+      if (Math.abs(this.lens - lens) < LENS * 0.01) this.lens = lens;
+      this.dirty = true;
+    }
     if (modelFront.value !== NO_MODEL) {
       const end = LOWEST + this.modelShare * (this.tower.height + 12 - LOWEST);
       const left = end - modelFront.value;
@@ -342,6 +352,7 @@ export class Viewer {
       if (Math.abs(left) < 0.05) modelFront.value = this.modelShare ? end : NO_MODEL;
       else modelFront.value += left * (calm() ? 1 : 1 - Math.exp(-passed / FRONT_MS));
     }
+    if (this.captures.step(calm() ? Infinity : Math.min(passed, 100))) this.dirty = true;
     if (reveal.value < 10) {
       this.bornAt ||= now;
       reveal.value = (now - this.bornAt) / 1000;
@@ -361,42 +372,23 @@ export class Viewer {
       findTarget(this.camera.position, direction, this.solid, center, height)];
   }
 
-  /**
-   * Moves the eye across a small lens while the view stands still. Averaged together, what the view
-   * is aimed at stays sharp and what lies far in front or behind softens, as with a real camera.
-   */
-  private readonly shift: Shift = (x, y, lensX, lensY) => {
-    this.aimCanvas(x, y);
-    const { camera, focus } = this;
-    camera.position.copy(this.lastEye);
-    camera.quaternion.copy(this.lastTurn);
-    if ((lensX || lensY) && this.lens) {
-      const [right, up, ahead] = [new Vector3(), new Vector3(), new Vector3()];
-      camera.matrixWorld.extractBasis(right, up, ahead);
-      const sharp = this.lastEye.clone().addScaledVector(ahead, -focus);
-      camera.position.addScaledVector(right, lensX * focus * this.lens).addScaledVector(up, lensY * focus * this.lens);
-      camera.lookAt(sharp);
-    }
-    camera.updateMatrixWorld();
-  };
-
   /** Moves the picture by a part of a pixel. */
-  private aimCanvas(x: number, y: number) {
+  private readonly shift: Shift = (x, y) => {
     const { clientWidth, clientHeight } = this.stage;
     const ratio = this.renderer.getPixelRatio();
     this.camera.setViewOffset(clientWidth, clientHeight, x / ratio, y / ratio, clientWidth, clientHeight);
-  }
+  };
 
   private resize() {
     const { clientWidth, clientHeight } = this.stage;
     if (!clientWidth || !clientHeight) return;
-    const ratio = Math.min(devicePixelRatio, 2);
+    const ratio = Math.min(devicePixelRatio, 2, Math.sqrt(MOST_PIXELS / clientWidth / clientHeight));
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(clientWidth, clientHeight, false);
     this.pipeline.setSize(clientWidth, clientHeight, ratio);
     this.camera.aspect = clientWidth / clientHeight;
     this.camera.fov = MathUtils.radToDeg(this.fov());
-    this.aimCanvas(0, 0);
+    this.shift(0, 0);
     this.dirty = true;
     this.settled = false;
   }
@@ -430,11 +422,8 @@ export class Viewer {
         this.events.onOpen(photo);
         return;
       }
-      const point = this.solid.cast(raycaster.ray.origin, raycaster.ray.direction);
-      if (point && !this.measuring) {
-        this.events.onGrab();
-        this.lookAt(point);
-      }
+      const point = findTarget(raycaster.ray.origin, raycaster.ray.direction, this.solid, this.tower.center, this.tower.height);
+      if (point && !this.measuring) this.lookAt(point);
     });
   }
 }

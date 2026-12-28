@@ -10,6 +10,9 @@ import { cardWidth } from './framing.ts';
 const THUMB = { width: 192, height: 128 };
 /** Points on each photo's outline: four lines from the camera to the corners of its card. */
 const LINES = 8;
+/** How long the layer takes to unfold along the flights, and to fold away, in milliseconds. */
+const UNFOLD_MS = 1100;
+const FOLD_MS = 260;
 
 interface Behind { depth: IUniform<DepthTexture | null>; resolution: IUniform<Vector2> }
 
@@ -17,6 +20,11 @@ const HIDDEN = /* glsl */`
   uniform highp sampler2D depth;
   uniform vec2 resolution;
   bool hidden() { return gl_FragCoord.z > texture2D(depth, gl_FragCoord.xy / resolution).x + 1e-7; }
+`;
+/** How far a photo has unfolded. Photos follow one another in the order they were taken. */
+const GROWN = /* glsl */`
+  uniform float unfolded;
+  float grown(float order) { return smoothstep(order * 0.65, order * 0.65 + 0.35, unfolded); }
 `;
 
 /**
@@ -36,6 +44,8 @@ export class Captures {
   private marked: Photo | null = null;
   private hovered: Photo | null = null;
   private loading = false;
+  private wanted = false;
+  private readonly unfolded: IUniform<number> = { value: 0 };
 
   constructor(photos: Photo[], behind: Behind, onChange: () => void) {
     this.photos = photos;
@@ -58,8 +68,9 @@ export class Captures {
       Float32Array.from(photos, (_, i) => i), 1));
     this.cards = new InstancedMesh(plane, new ShaderMaterial({
       side: DoubleSide,
-      uniforms: { ...behind, thumbs: { value: this.thumbs } },
+      uniforms: { ...behind, thumbs: { value: this.thumbs }, unfolded: this.unfolded },
       vertexShader: /* glsl */`
+        ${GROWN}
         attribute float layer;
         attribute float mark;
         varying vec2 vUv;
@@ -69,7 +80,8 @@ export class Captures {
           vUv = uv;
           vLayer = layer;
           vMark = mark;
-          gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+          gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix
+            * vec4(position * grown(layer / ${count.toFixed(1)}), 1.0);
         }`,
       fragmentShader: /* glsl */`
         ${HIDDEN}
@@ -91,15 +103,17 @@ export class Captures {
     this.cards.instanceMatrix.setUsage(DynamicDrawUsage);
 
     this.lines = new LineSegments(new BufferGeometry(), new ShaderMaterial({
-      uniforms: { ...behind },
+      uniforms: { ...behind, unfolded: this.unfolded },
       transparent: true,
       depthWrite: false,
       blending: NormalBlending,
       vertexShader: /* glsl */`
+        ${GROWN}
         attribute float strength;
+        attribute float order;
         varying float vStrength;
         void main() {
-          vStrength = strength;
+          vStrength = strength * grown(order);
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }`,
       fragmentShader: /* glsl */`
@@ -113,12 +127,16 @@ export class Captures {
     const total = count * LINES + route.length;
     const position = new BufferAttribute(new Float32Array(total * 3), 3);
     const strength = new BufferAttribute(new Float32Array(total), 1);
-    route.forEach((p, i) => {
+    const order = new BufferAttribute(new Float32Array(total), 1);
+    for (let i = 0; i < count * LINES; i++) order.setX(i, Math.floor(i / LINES) / count);
+    route.forEach(({ at: p, order: turn }, i) => {
+      order.setX(count * LINES + i, turn);
       position.setXYZ(count * LINES + i, p.x, p.y, p.z);
       strength.setX(count * LINES + i, 0.3);
     });
     this.lines.geometry.setAttribute('position', position);
     this.lines.geometry.setAttribute('strength', strength);
+    this.lines.geometry.setAttribute('order', order);
     this.lines.frustumCulled = false;
 
     this.group.add(this.cards, this.lines);
@@ -129,13 +147,26 @@ export class Captures {
 
   /** Shows or hides the layer. Thumbnails load the first time it is shown. */
   setVisible(visible: boolean) {
-    this.group.visible = visible;
-    if (!visible) this.hovered = null;
+    if (visible === this.wanted) return;
+    this.wanted = visible;
+    if (visible) this.group.visible = true;
+    else this.hover(null);
     if (visible && !this.loading) {
       this.loading = true;
       this.photos.forEach((photo, i) => this.loadThumb(photo, i));
     }
     this.onChange();
+  }
+
+  /** Unfolds or folds away the layer. Gives false once there is nothing left to do. */
+  step(passed: number): boolean {
+    const { unfolded, wanted, group } = this;
+    const end = wanted ? 1 : 0;
+    if (unfolded.value === end) return false;
+    const by = passed / (wanted ? UNFOLD_MS : -FOLD_MS);
+    unfolded.value = Math.min(Math.max(unfolded.value + by, 0), 1);
+    if (!unfolded.value) group.visible = false;
+    return true;
   }
 
   mark(photo: Photo | null) {
@@ -166,17 +197,20 @@ export class Captures {
 
   /** The photo under the pointer, if any. */
   pick(raycaster: Raycaster): Photo | null {
-    if (!this.group.visible) return null;
+    if (!this.wanted) return null;
     const hit = raycaster.intersectObject(this.cards, false).find((h) => !this.hidden.has(h.instanceId!));
     return hit ? this.photos[hit.instanceId!]! : null;
   }
 
   /** The line each flight followed, as pairs of points. Gaps in a flight are left open. */
-  private route(): Vector3[] {
-    const pairs: Vector3[] = [];
+  private route(): { at: Vector3; order: number }[] {
+    const pairs: { at: Vector3; order: number }[] = [];
     for (let i = 1; i < this.photos.length; i++) {
       const [a, b] = [this.photos[i - 1]!, this.photos[i]!];
-      if (a.flight === b.flight && a.position.distanceTo(b.position) < 12) pairs.push(a.position, b.position);
+      if (a.flight === b.flight && a.position.distanceTo(b.position) < 12) {
+        const order = i / this.photos.length;
+        pairs.push({ at: a.position, order }, { at: b.position, order });
+      }
     }
     return pairs;
   }
