@@ -1,6 +1,6 @@
 #!/bin/sh
 # Reconstructs the tower from the drone photos with OpenDroneMap, in Docker: a point cloud of
-# everything the photos show, and a textured 3D model of 30 m around the tower. Wants 16 GB of
+# everything the photos show, and a textured 3D model of 15 m around the tower. Wants 16 GB of
 # memory or more. Reads data/tower/images and public/tower/poses.json (npm run poses), and writes
 # data/odm/<project>.
 #   scripts/reconstruct.sh tower   216 photos, coarser. An hour or two.
@@ -20,7 +20,7 @@ case $project in
     set -- --pc-quality medium "$@" ;;
   full)
     numbers="$(seq 407 502) $(seq 850 929) $(seq 27 106) $(seq 187 266)"
-    set -- --pc-quality high --mesh-size 600000 --mesh-octree-depth 12 "$@" ;;
+    set -- --pc-quality high --mesh-size 900000 --mesh-octree-depth 12 "$@" ;;
   *) echo "the project is tower or full, not $project" >&2; exit 1 ;;
 esac
 
@@ -31,7 +31,7 @@ for n in $numbers; do
 done
 
 # The boundary only limits the model. Without it most of its detail goes to the streets around.
-node scripts/tower-boundary.ts 30 > data/odm/boundary.geojson
+node scripts/tower-boundary.ts 15 > data/odm/boundary.geojson
 
 docker rm -f "best-view-odm-$project" >/dev/null 2>&1 || true
 docker run --name "best-view-odm-$project" -v "$PWD/data/odm":/datasets opendronemap/odm \
