@@ -91,7 +91,7 @@ export function posesFromOdm(
       ({
         ...photo,
         full: `photos-odm/${photo.id}.jpg`,
-        original: `originals/${photo.id}.JPG`,
+        original: `photos-full/${photo.id}.jpg`,
         position,
         quaternion: quaternion.toArray(),
         vfov,

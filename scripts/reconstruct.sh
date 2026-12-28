@@ -40,3 +40,4 @@ docker run --name "best-view-odm-$project" -v "$PWD/data/odm":/datasets opendron
   --boundary /datasets/boundary.geojson "$@"
 
 scripts/surroundings.sh "$project"
+scripts/flatten.sh "$project"

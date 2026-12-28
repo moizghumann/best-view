@@ -1,10 +1,11 @@
 /**
  * Reads the reconstruction that scripts/reconstruct.sh made and writes poses-odm.json, tower.ply
  * and surroundings.ply into public/tower, beside the poses.json made from the same photos. Also
- * writes tower.glb and tower-obj.zip when the 3D model is ready, and photos-odm/: the photos with the lens distortion removed, 2000 px wide.
+ * writes tower.glb and tower-obj.zip when the 3D model is ready, and the photos with the lens
+ * distortion removed by scripts/flatten.sh: photos-odm/ 2000 px wide, and photos-full/.
  * Usage: odm-to-poses.ts [project] [cloud], with the names used in data/odm.
  */
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { constants, copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
@@ -34,7 +35,8 @@ const LIMITS = { tower: 4_000_000, surroundings: 5_000_000 };
 const dji = JSON.parse(await readFile(`${out}poses.json`, 'utf8')) as PosesFile;
 const [reconstruction] = JSON.parse(
   await readFile(`${odm}opensfm/reconstruction.json`, 'utf8')) as Reconstruction[];
-const shots = readShots(reconstruction!);
+const { focal } = JSON.parse(await readFile(`${odm}flat/camera.json`, 'utf8')) as { focal: number };
+const shots = readShots(reconstruction!).map((shot) => ({ ...shot, focal }));
 
 async function readCloud(file: string): Promise<Points> {
   const cloud = readPly(await readFile(file));
@@ -70,9 +72,12 @@ await writeFile(`${out}surroundings.ply`, writePly(surroundings));
 await writeFile(`${out}poses-odm.json`, `${JSON.stringify(poses, null, 2)}\n`);
 
 await mkdir(`${out}photos-odm`, { recursive: true });
-await Promise.all(poses.photos.map(({ id, full }) =>
-  sharp(`${odm}opensfm/undistorted/images/${id}.JPG.tif`)
-    .resize(2000).jpeg({ quality: 84 }).toFile(out + full)));
+await mkdir(`${out}photos-full`, { recursive: true });
+await Promise.all(poses.photos.map(async ({ id, full, original }) => {
+  const flat = `${odm}flat/${id}.jpg`;
+  await sharp(flat).resize(2000).jpeg({ quality: 84 }).toFile(out + full);
+  await copyFile(flat, out + original!, constants.COPYFILE_FICLONE);
+}));
 
 console.log(`Placed ${poses.photos.length} photos`);
 console.log(`Tower: ${(top - ground).toFixed(1)} m, centre ${center.map((v) => v.toFixed(2)).join(', ')}`);
