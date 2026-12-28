@@ -1,6 +1,7 @@
 import { BufferAttribute, BufferGeometry, Group, MathUtils, Points, ShaderMaterial, type Vector3 } from 'three';
 import { readPly, type Points as Cloud } from '../data/ply.ts';
 import { Solid } from '../match/solid.ts';
+import { withoutStrays } from '../match/strays.ts';
 import { LOOK_GLSL, type Look } from './look.ts';
 import { sketchTower } from './sketch.ts';
 
@@ -31,15 +32,24 @@ export async function loadClouds(
     if (of) onProgress(Math.min(got / of, 1));
   };
   const [tower, surroundings] = await Promise.all([load(model.tower, count), load(model.surroundings, count)]);
-  return { tower, surroundings };
+  return { tower: withoutStrays(tower), surroundings: withoutStrays(surroundings) };
 }
 
 export const standInClouds = (center: Vector3, height: number): Clouds => sketchTower(center, height);
 
-export const solidOf = ({ tower, surroundings }: Clouds): Solid => new Solid([
+export const solidOf = ({ tower, surroundings }: Clouds, center: Vector3): Solid => new Solid([
   { xyz: tower.xyz, cell: 1, least: tower.xyz.length > 3e6 ? 6 : 1 },
   { xyz: surroundings.xyz, cell: 1.5, least: surroundings.xyz.length > 3e6 ? 3 : 1 },
-]);
+], tower.xyz, center);
+
+/** Where the land should start to darken and where it should be gone, so that it has no torn edge. */
+export function edgeOf(xyz: Float32Array, center: Vector3): [start: number, end: number] {
+  const away: number[] = [];
+  for (let i = 0; i < xyz.length; i += 3 * 97) away.push(Math.hypot(xyz[i]! - center.x, xyz[i + 2]! - center.z));
+  away.sort((a, b) => a - b);
+  const at = (share: number) => away[Math.floor((away.length - 1) * share)] ?? 100;
+  return [at(0.78), at(0.995) + 1];
+}
 
 const VERTEX = /* glsl */`
   ${LOOK_GLSL}

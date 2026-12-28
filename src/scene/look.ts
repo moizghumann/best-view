@@ -1,4 +1,4 @@
-import { Matrix4, PerspectiveCamera, Vector3, type IUniform } from 'three';
+import { Matrix4, PerspectiveCamera, Vector2, Vector3, type IUniform } from 'three';
 import type { Photo } from '../data/poses.ts';
 
 /**
@@ -15,6 +15,8 @@ export interface Look extends Record<string, IUniform> {
   lampStrength: IUniform<number>;
   center: IUniform<Vector3>;
   towerHeight: IUniform<number>;
+  /** Metres from the tower at which the land starts to darken, and at which it is gone. */
+  fade: IUniform<Vector2>;
   /** Seconds since the scene began to appear. */
   reveal: IUniform<number>;
   /** The height up to which the 3D model has replaced the points, and how far out it reaches. */
@@ -36,6 +38,7 @@ export function makeLook(center: Vector3, height: number): Look {
     lampStrength: { value: 1 },
     center: { value: center },
     towerHeight: { value: height },
+    fade: { value: new Vector2(130, 245) },
     reveal: { value: 0 },
     modelFront: { value: NO_MODEL },
     modelReach: { value: 30 },
@@ -58,6 +61,7 @@ export const LOOK_GLSL = /* glsl */`
   uniform float lampStrength;
   uniform vec3 center;
   uniform float towerHeight;
+  uniform vec2 fade;
   uniform float reveal;
   uniform float modelFront;
   uniform float modelReach;
@@ -87,6 +91,6 @@ export const LOOK_GLSL = /* glsl */`
     vec3 grey = vec3(0.93, 0.98, 1.05) * light * mix(0.44, 0.75, ofTower);
     float away = distance(world.xz, center.xz);
     vec3 shown = mix(rich, mix(grey, rich, lit), lampStrength);
-    return max(shown, 0.0) * (1.0 - smoothstep(130.0, 245.0, away));
+    return max(shown, 0.0) * (1.0 - smoothstep(fade.x, fade.y, away));
   }
 `;

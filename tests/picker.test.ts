@@ -7,7 +7,7 @@ import { findTarget } from '../src/match/target.ts';
 import { solidOf, standInClouds } from '../src/scene/cloud.ts';
 
 const tower = parsePoses(madeUpPoses());
-const solid = solidOf(standInClouds(tower.center, tower.height));
+const solid = solidOf(standInClouds(tower.center, tower.height), tower.center);
 const forward = (q: Quaternion) => new Vector3(0, 0, -1).applyQuaternion(q);
 const targetFrom = (position: Vector3, direction: Vector3) =>
   findTarget(position, direction, solid, tower.center, tower.height);

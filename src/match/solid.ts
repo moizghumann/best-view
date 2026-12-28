@@ -16,6 +16,9 @@ const MIDDLE = 0.5;
 /** Metres. Nothing real is this close to a drone, and anything this close to a target is part of it. */
 const AT_THE_LENS = 2;
 const SAME_THING = 5;
+/** The outline is judged from every so many points, and leaves out the few that stick out furthest. */
+const OUTLINE_STEP = 7;
+const MOST = 0.8;
 
 /** A grid of cells that knows which ones hold points, so a ray can be stopped by a point cloud. */
 class Grid {
@@ -99,6 +102,31 @@ class Grid {
   }
 }
 
+/** The outline of the tower: how far it reaches from its centre line, metre by metre up. */
+class Outline {
+  private readonly reach: number[] = [];
+  private readonly center: Vector3;
+
+  constructor(xyz: Float32Array, center: Vector3) {
+    this.center = center;
+    const layers: number[][] = [];
+    for (let i = 0; i < xyz.length; i += 3 * OUTLINE_STEP) {
+      const layer = Math.floor(xyz[i + 1]! - center.y);
+      if (layer < 0 || layer > HIGHEST) continue;
+      (layers[layer] ??= []).push(Math.hypot(xyz[i]! - center.x, xyz[i + 2]! - center.z));
+    }
+    for (let i = 0; i < layers.length; i++) {
+      const sorted = (layers[i] ?? []).sort((a, b) => a - b);
+      this.reach[i] = sorted[Math.floor(sorted.length * MOST)] ?? 0;
+    }
+  }
+
+  holds(point: Vector3): boolean {
+    const reach = this.reach[Math.floor(point.y - this.center.y)] ?? 0;
+    return Math.hypot(point.x - this.center.x, point.z - this.center.z) < reach;
+  }
+}
+
 /**
  * What a view can aim at. The cells are wider than the gaps in the lattice, so the target stays on
  * the tower when the middle of the view passes between two struts.
@@ -106,9 +134,15 @@ class Grid {
 export class Solid {
   private readonly grids: Grid[];
 
-  constructor(parts: SolidPart[]) {
+  private readonly outline: Outline;
+
+  constructor(parts: SolidPart[], tower: Float32Array, center: Vector3) {
     this.grids = parts.map((part) => new Grid(part));
+    this.outline = new Outline(tower, center);
   }
+
+  /** Whether a point is inside the tower, in a gap between its struts too. */
+  inTower(point: Vector3): boolean { return this.outline.holds(point); }
 
   /** Whether something stands well in front of `to`, seen from `from`. */
   hides(from: Vector3, to: Vector3): boolean {

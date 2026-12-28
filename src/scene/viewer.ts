@@ -6,7 +6,7 @@ import type { Solid } from '../match/solid.ts';
 import { pointUnder } from '../match/nearest.ts';
 import { findTarget } from '../match/target.ts';
 import { Captures } from './captures.ts';
-import { CloudView, solidOf, type Clouds } from './cloud.ts';
+import { CloudView, edgeOf, solidOf, type Clouds } from './cloud.ts';
 import { aimPoint, fittedFov, flightPath } from './framing.ts';
 import { lampOf, makeLook, NO_LAMP, NO_MODEL, type Look } from './look.ts';
 import { loadMesh } from './mesh.ts';
@@ -98,7 +98,8 @@ export class Viewer {
 
     this.look = makeLook(tower.center, tower.height);
     this.cloud = new CloudView(clouds, this.look);
-    this.solid = solidOf(clouds);
+    this.solid = solidOf(clouds, tower.center);
+    this.look.fade.value.set(...edgeOf(clouds.surroundings.xyz, tower.center));
     this.points = [clouds.tower.xyz, clouds.surroundings.xyz];
     this.scene.add(this.cloud.group);
     this.captures = new Captures(tower.photos, this.pipeline, () => { this.dirty = true; });
