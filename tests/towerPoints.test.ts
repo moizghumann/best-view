@@ -20,8 +20,9 @@ test('the tower and the ground around it are separated, within the limits', () =
   const cloud = scene();
   for (let i = 1; i < cloud.xyz.length; i += 3) cloud.xyz[i]! -= 100;
   const { tower, surroundings } = splitCloud(cloud, [5, 5], { tower: 1000, surroundings: 1e6 });
-  expect(tower.xyz).toHaveLength(3000);
-  const heights = Array.from({ length: 1000 }, (_, i) => tower.xyz[i * 3 + 1]!);
+  expect(tower.xyz.length / 3).toBeGreaterThan(900);
+  expect(tower.xyz.length / 3).toBeLessThanOrEqual(1000);
+  const heights = Array.from({ length: tower.xyz.length / 3 }, (_, i) => tower.xyz[i * 3 + 1]!);
   expect(Math.min(...heights)).toBeGreaterThan(2);
   const early = heights.slice(0, 200);                     // any first part samples the whole mast
   expect(early.reduce((a, b) => a + b) / 200).toBeCloseTo(21, -1);
@@ -37,4 +38,15 @@ test('rings of two clouds join without a gap or an overlap', () => {
   for (let i = 0; i < outer.xyz.length; i += 3) {
     expect(Math.hypot(outer.xyz[i]! - 5, outer.xyz[i + 2]! - 5)).toBeGreaterThanOrEqual(20);
   }
+});
+
+test('only the crowded parts are thinned', () => {
+  const crowd = Array.from({ length: 5000 }, (_, i) => [20 + (i % 70) * 0.01, 0.1, 20.1]);
+  const sparse = Array.from({ length: 500 }, (_, i) => [100 + i, 0.1, 100]);
+  const cloud = { xyz: Float32Array.from([...crowd, ...sparse].flat()), rgb: new Uint8Array(16500) };
+  const { surroundings } = splitCloud(cloud, [0, 0], { tower: 10, surroundings: 1500 });
+  const far = surroundings.xyz.filter((v, i) => i % 3 === 0 && v >= 100);
+  expect(far).toHaveLength(500);
+  expect(surroundings.xyz.length / 3).toBeGreaterThan(1400);
+  expect(surroundings.xyz.length / 3).toBeLessThanOrEqual(1500);
 });
