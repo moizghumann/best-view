@@ -8,7 +8,9 @@
     "build": "tsc && vite build",
     "typecheck": "tsc",
     "test": "vitest run",
-    "placeholder": "node scripts/make-placeholder.ts"
+    "placeholder": "node scripts/make-placeholder.ts",
+    "poses": "node scripts/dji-to-poses.ts",
+    "plot": "node scripts/plot-poses.ts"
   },
   "dependencies": {
     "@fontsource/barlow": "^6.0.1",
