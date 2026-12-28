@@ -30,6 +30,8 @@ const FINEST = 1;
 const COARSEST = 4;
 /** How close to a point a click has to be. */
 const CLICK_PIXELS = 5;
+/** Frames drawn before the opening starts. */
+const WARM_UP = 3;
 /** How long the scene takes to appear, in seconds. */
 const REVEAL = 4.6;
 /** The model takes over from the points from this height up, this many metres a second. */
@@ -75,6 +77,7 @@ export class Viewer {
   private lampSince = 0;
   private coarse = 1.5;
   private bornAt = 0;
+  private frames = 0;
   private dirty = true;
   private settled = false;
   private movedAt = 0;
@@ -232,8 +235,9 @@ export class Viewer {
     const path = flightPath(from, to, this.tower.center);
     const fromFov = this.camera.fov;
     const duration = calm() ? 0 : length;
-    const start = performance.now();
+    let start = 0;
     this.flight = (now) => {
+      start ||= now;
       const t = duration ? MathUtils.clamp((now - start) / duration, 0, 1) : 1;
       const eased = MathUtils.smootherstep(t, 0, 1);
       this.camera.position.copy(path(eased));
@@ -270,7 +274,9 @@ export class Viewer {
   private tick(now: number) {
     const passed = now - this.lastTick;
     this.lastTick = now;
-    this.flight?.(now);
+    // The first frames send millions of points to the graphics card. The opening waits for them.
+    const warm = this.frames++ >= WARM_UP;
+    if (warm) this.flight?.(now);
     if (this.ride?.follow) {
       const near = 1 - Math.exp(-passed / FOLLOW_MS);
       this.camera.position.lerp(this.ride.eye, near);
@@ -290,7 +296,8 @@ export class Viewer {
       this.dirty = true;
     }
     this.lastTurn.copy(this.camera.quaternion);
-    this.animate(now, passed);
+    if (warm) this.animate(now, passed);
+    else this.dirty = true;
     // Ignore the last crawl of the easing, which nobody can see.
     if (this.flight || moved > position.distanceTo(aim) * 5e-4) {
       this.movedAt = now;
