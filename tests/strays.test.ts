@@ -1,21 +1,16 @@
 import { expect, test } from 'vitest';
-import { withoutStrays } from '../src/match/strays.ts';
+import type { Points } from '../src/data/ply.ts';
+import { removeStrays } from '../src/data/strays.ts';
 
-/** A flat square of ground, and a small clump high above it. */
-function scene() {
-  const xyz: number[] = [];
-  for (let x = 0; x < 80; x++) for (let z = 0; z < 80; z++) xyz.push(x / 2, 0, z / 2);
-  xyz.push(10, 30, 10, 10.2, 30, 10);
-  return { xyz: Float32Array.from(xyz), rgb: new Uint8Array(xyz.length).map((_, i) => i % 251) };
-}
+const cloud = (points: number[][]): Points =>
+  ({ xyz: Float32Array.from(points.flat()), rgb: new Uint8Array(points.length * 3).fill(9) });
 
-test('drops a clump that floats loose and keeps the ground with its colours', () => {
-  const clean = withoutStrays(scene(), 0);
-  expect(clean.xyz.length / 3).toBe(6400);
-  expect(Math.max(...clean.xyz.filter((_, i) => i % 3 === 1))).toBe(0);
-  expect(clean.rgb).toEqual(scene().rgb.slice(0, 6400 * 3));
-});
-
-test('leaves a sparse cloud alone', () => {
-  expect(withoutStrays(scene()).xyz.length / 3).toBe(6402);
+test('ground and tower stay, and loose or floating groups go', () => {
+  const solid: number[][] = [];
+  for (let x = -60; x < 60; x += 0.5) for (let z = -60; z < 60; z += 0.5) solid.push([x, 0, z]);
+  for (let y = 0; y < 50; y += 0.05) solid.push([0, y, 0]);
+  const speck = Array.from({ length: 50 }, (_, i) => [20 + i * 0.01, 5, 20]);
+  const cloudlet = Array.from({ length: 3000 }, (_, i) => [50 + (i % 50) * 0.05, 30, 50 + i * 0.001]);
+  const cleaned = removeStrays(cloud([...solid, ...speck, ...cloudlet]), [0, 0]);
+  expect(cleaned).toEqual(cloud(solid));
 });

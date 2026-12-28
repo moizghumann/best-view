@@ -30,6 +30,9 @@ export const NO_MODEL = -100;
 /** A lamp that lights nothing. */
 export const NO_LAMP = new Matrix4().set(0, 0, 0, 9, 0, 0, 0, 9, 0, 0, 0, 0, 0, 0, 0, 1);
 
+/** A lamp that lights everything: every point falls in the middle of its photo. */
+export const DAYLIGHT = new Matrix4().set(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1);
+
 export function makeLook(center: Vector3, height: number): Look {
   return {
     lampFrom: { value: NO_LAMP.clone() },

@@ -48,8 +48,8 @@ export class Panel {
   /** The photo on screen now, which may still be the one before the one asked for. */
   get photo() { return this.drawn; }
 
-  /** Shows a sentence in place of a photo. */
-  say(text: string) {
+  /** Shows a sentence in place of a photo, and photos to open instead. */
+  say(text: string, instead: Photo[] = []) {
     this.seen = this.drawn = null;
     this.images.forEach((image) => image.classList.remove('shown'));
     this.frame.removeAttribute('aria-busy');
@@ -57,6 +57,7 @@ export class Panel {
     this.about.hidden = element('closer').hidden = true;
     this.message.textContent = text;
     this.message.hidden = false;
+    this.offer('Closest photos of this spot', instead);
     this.onDraw(null);
   }
 
@@ -115,10 +116,14 @@ export class Panel {
     element('away').textContent = away === null ? '–' : `${Math.round(away)} m`;
     element('release').hidden = !held;
     this.point(measure?.inPhoto ?? null);
+    this.offer('Other angles', others);
+  }
 
-    const list = element('others').querySelector('ul')!;
-    element('others').hidden = !others.length;
-    list.replaceChildren(...others.map((other) => {
+  private offer(title: string, photos: Photo[]) {
+    const section = element('others');
+    section.hidden = !photos.length;
+    section.querySelector('h3')!.textContent = title;
+    section.querySelector('ul')!.replaceChildren(...photos.map((other) => {
       const image = new Image();
       image.src = other.thumb;
       image.alt = `Open ${other.id}, flight ${other.flight}`;

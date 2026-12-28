@@ -8,7 +8,7 @@ import { findTarget } from '../match/target.ts';
 import { Captures } from './captures.ts';
 import { CloudView, edgeOf, solidOf, type Clouds } from './cloud.ts';
 import { aimPoint, fittedFov, flightPath } from './framing.ts';
-import { lampOf, makeLook, NO_LAMP, NO_MODEL, type Look } from './look.ts';
+import { DAYLIGHT, lampOf, makeLook, NO_MODEL, type Look } from './look.ts';
 import { loadMesh } from './mesh.ts';
 import { Pipeline, type Shift } from './pipeline.ts';
 
@@ -139,14 +139,14 @@ export class Viewer {
     if (!visible) this.events.onHover(null, 0, 0);
   }
 
-  /** Marks the photo in the capture layer, and lights what it shows. */
+  /** Marks the photo in the capture layer, and lights what it shows. Without one, all is lit. */
   markPhoto(photo: Photo | null) {
     this.captures.mark(photo);
-    if (this.ride || photo === this.lamp) return;
+    if (this.ride || (photo === this.lamp && this.lampSince)) return;
     this.lamp = photo;
     const { lampFrom, lampTo, lampMix } = this.look;
     lampFrom.value.copy(lampTo.value);
-    lampTo.value.copy(photo ? lampOf(photo) : NO_LAMP);
+    lampTo.value.copy(photo ? lampOf(photo) : DAYLIGHT);
     lampMix.value = 0;
     this.lampSince = performance.now();
   }

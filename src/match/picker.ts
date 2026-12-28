@@ -44,9 +44,9 @@ export function measure(photo: Photo, view: View, target: Vector3): Measure {
 }
 
 /** How badly a photo matches the view. Lower is better; Infinity means it cannot be used. */
-export function scorePhoto(photo: Photo, view: View, target: Vector3): number {
+export function scorePhoto(photo: Photo, view: View, target: Vector3, maxAngle = MAX_ANGLE): number {
   const { angle, scale, inPhoto } = measure(photo, view, target);
-  if (!inPhoto || angle > MAX_ANGLE) return Infinity;
+  if (!inPhoto || angle > maxAngle) return Infinity;
   return angle * WEIGHTS.angle + scale * WEIGHTS.scale
     + Math.hypot(inPhoto.x, inPhoto.y) * WEIGHTS.center;
 }
@@ -75,19 +75,23 @@ export function pickBest(
   return best;
 }
 
-/** Other good photos of the target, best first, each from a clearly different side. */
+/**
+ * Other good photos of the target, best first, each from a clearly different side. When no photo is
+ * shown, because none was taken from the side of the view, these come from any side.
+ */
 export function otherAngles(
-  photos: Photo[], view: View, target: Vector3, shown: Photo, count: number, apart = 14,
+  photos: Photo[], view: View, target: Vector3, shown: Photo | null, count: number, apart = 14,
 ): Photo[] {
   const side = (photo: Photo) => photo.position.clone().sub(target);
-  const chosen = [shown];
+  const chosen: Photo[] = [];
   const ranked = photos
-    .map((photo) => ({ photo, cost: scorePhoto(photo, view, target) }))
+    .map((photo) => ({ photo, cost: scorePhoto(photo, view, target, shown ? MAX_ANGLE : 180) }))
     .filter(({ cost }) => cost < Infinity)
     .sort((a, b) => a.cost - b.cost);
   for (const { photo } of ranked) {
-    if (chosen.length > count) break;
-    if (chosen.every((c) => side(c).angleTo(side(photo)) * DEG > apart)) chosen.push(photo);
+    if (chosen.length === count) break;
+    const taken = shown ? [shown, ...chosen] : chosen;
+    if (taken.every((c) => side(c).angleTo(side(photo)) * DEG > apart)) chosen.push(photo);
   }
-  return chosen.slice(1);
+  return chosen;
 }

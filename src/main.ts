@@ -79,9 +79,10 @@ function start(tower: Tower, clouds: Clouds) {
         others: target ? otherAngles(tower.photos, view, target, photo, 4) : [],
       });
     } else {
-      panel.say(target
-        ? 'No photo shows this from here. Move to another part of the tower, or turn on Flights to see where photos were taken.'
-        : 'You are looking away from the tower.');
+      const instead = target ? otherAngles(tower.photos, view, target, null, 4) : [];
+      panel.say(!target ? 'You are looking away from the tower.' : instead.length
+        ? 'The drone took no photo of this from your side.'
+        : 'No photo shows this spot. Turn on Flights to see where the photos were taken.', instead);
     }
     joinRings();
   };

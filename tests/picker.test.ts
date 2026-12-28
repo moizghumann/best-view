@@ -115,3 +115,11 @@ test('other angles all show the target, and none is close to another', () => {
     }
   }
 });
+
+test('with no photo from the side of the view, the closest ones from other sides are offered', () => {
+  const target = new Vector3(0, 10, 0);
+  const view = { position: new Vector3(0, 10, 20), vfov: 0.81 };
+  const [behind, beside] = [photo('behind', new Vector3(0, 10, -20), target), photo('beside', new Vector3(20, 10, 0), target)];
+  expect(pickBest([behind, beside], view, target)).toBeNull();
+  expect(otherAngles([behind, beside], view, target, null, 4)).toEqual([beside, behind]);
+});
