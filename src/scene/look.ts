@@ -84,7 +84,7 @@ export const LOOK_GLSL = /* glsl */`
     float lit = mix(underLamp(lampFrom, world), underLamp(lampTo, world), lampMix);
     float light = dot(color, vec3(0.2126, 0.7152, 0.0722));
     vec3 rich = mix(vec3(light), color, 1.12) * 1.25;
-    vec3 grey = vec3(0.93, 0.98, 1.05) * light * mix(0.26, 0.62, ofTower);
+    vec3 grey = vec3(0.93, 0.98, 1.05) * light * mix(0.44, 0.75, ofTower);
     float away = distance(world.xz, center.xz);
     vec3 shown = mix(rich, mix(grey, rich, lit), lampStrength);
     return max(shown, 0.0) * (1.0 - smoothstep(130.0, 245.0, away));

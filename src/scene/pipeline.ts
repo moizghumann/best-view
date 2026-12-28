@@ -119,7 +119,7 @@ export class Pipeline {
       void main() {
         vec3 c = texture2D(picture, vUv).rgb;
         vec2 off = (vUv - 0.5) * vec2(1.0, 1.15);
-        c *= 1.0 - smoothstep(0.12, 0.62, dot(off, off) * 1.6) * 0.8;
+        c *= 1.0 - smoothstep(0.12, 0.62, dot(off, off) * 1.6) * 0.65;
         c = c * (1.0 + c * 0.12) / (1.0 + c * 0.42);       // roll the highlights off, keep the blacks
         gl_FragColor = vec4(c, 1.0);
         #include <colorspace_fragment>

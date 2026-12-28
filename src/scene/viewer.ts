@@ -20,7 +20,7 @@ const GLIDE_MS = 130;
 /** How closely the view follows the drone along a flight. */
 const FOLLOW_MS = 900;
 /** Wider softens the background more. */
-const LENS = 0.005;
+const LENS = 0.003;
 /** Moving views are never drawn with fewer points than this. */
 const FEWEST = 1_000_000;
 /** How close to a point a click has to be. */
