@@ -292,9 +292,13 @@ export class Viewer {
     if (warm) this.flight?.(now);
     if (this.ride?.follow) {
       const near = 1 - Math.exp(-passed / FOLLOW_MS);
-      this.camera.position.lerp(this.ride.eye, near);
-      const turned = new Matrix4().lookAt(this.camera.position, this.ride.aim, this.camera.up);
-      this.camera.quaternion.slerp(new Quaternion().setFromRotationMatrix(turned), near);
+      // Swings round the tower, and stays turned to it however far there is to go.
+      const { eye, aim } = this.ride;
+      const facing = () => new Quaternion().setFromRotationMatrix(
+        new Matrix4().lookAt(this.camera.position, aim, this.camera.up));
+      const aside = facing().invert().multiply(this.camera.quaternion).slerp(new Quaternion(), near);
+      this.camera.position.copy(flightPath(this.camera.position, eye, this.tower.center)(near));
+      this.camera.quaternion.copy(facing()).multiply(aside);
     } else if (!this.flight) {
       this.rig.step(Math.min(passed, 100));
     }
