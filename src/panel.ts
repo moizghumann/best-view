@@ -20,6 +20,9 @@ export interface Seen {
 /** Another photo to open, with a few words on how it differs. */
 export interface Other { photo: Photo; side: string; turn: string }
 
+/** How long the view rests before the other photos sharpen. */
+const REST_MS = 400;
+
 /** The photo on the right. The old photo stays up until the new one is ready to draw. */
 export class Panel {
   private readonly frame = element('frame');
@@ -32,6 +35,7 @@ export class Panel {
   private drawn: Photo | null = null;
   /** The small photos made so far, kept so that they never load twice. */
   private readonly small = new Map<Photo, HTMLLIElement>();
+  private sharpening = 0;
 
   onFly: (photo: Photo) => void = () => {};
   /** Takes the photo off the 3D view. */
@@ -137,6 +141,19 @@ export class Panel {
       item.querySelector('span')!.textContent = turn;
       return item;
     }));
+    // Once the view rests, the large photos take the place of the small ones, which look soft at this size.
+    clearTimeout(this.sharpening);
+    this.sharpening = window.setTimeout(() => photos.forEach(({ photo }) => void this.sharpen(photo)), REST_MS);
+  }
+
+  private async sharpen(photo: Photo) {
+    const image = this.small.get(photo)?.querySelector('img');
+    if (!image || image.dataset.sharp) return;
+    image.dataset.sharp = 'yes';
+    const large = new Image();
+    large.src = photo.full;
+    if (await large.decode().then(() => true, () => false)) image.src = photo.full;
+    else delete image.dataset.sharp;
   }
 
   private make(photo: Photo): HTMLLIElement {

@@ -22,6 +22,9 @@ const address = new URLSearchParams(location.search);
 const BASE = (import.meta.env.DEV && address.get('data')) || (import.meta.env.VITE_TOWER_URL ?? '/tower');
 const element = <T extends Element>(selector: string) => document.querySelector(selector) as unknown as T;
 
+/** How many other photos to offer beside the one that matches. */
+const OTHERS = 4;
+
 /** Reads one of the files that describe the tower, or null when it is not there. */
 async function readTower(name: string): Promise<Tower | null> {
   const response = await fetch(towerFileUrl(BASE, name));
@@ -93,7 +96,7 @@ function start(tower: Tower, clouds: Clouds) {
   /** The photos the drone took next. */
   const following = (photo: Photo) => {
     const at = photos.indexOf(photo) + 1;
-    return photos.slice(at, at + 6);
+    return photos.slice(at, at + OTHERS);
   };
 
   const refresh = () => {
@@ -110,13 +113,13 @@ function start(tower: Tower, clouds: Clouds) {
         measure: target && measure(photo, view, target),
         away: target && photo.position.distanceTo(target),
         held: held !== null,
-        others: !target ? [] : (playing ? following(photo) : otherAngles(photos, view, target, photo, 6))
+        others: !target ? [] : (playing ? following(photo) : otherAngles(photos, view, target, photo, OTHERS))
           .map((each) => other(each, view, target)),
         title: playing ? 'Next' : 'Other angles',
       });
     } else {
       const instead = target
-        ? otherAngles(photos, view, target, null, 6).map((each) => other(each, view, target)) : [];
+        ? otherAngles(photos, view, target, null, OTHERS).map((each) => other(each, view, target)) : [];
       panel.say(!target ? 'You are looking away from the tower.' : instead.length
         ? 'The drone took no photo of this from your side.' : 'No photo shows this spot.', instead);
     }

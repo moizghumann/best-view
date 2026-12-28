@@ -162,26 +162,21 @@ body.measuring #canvas { cursor: crosshair; }
 #title { display: flex; min-height: 70px; align-items: center; gap: 8px; }
 h2 { flex: 1; min-width: 0; font: 400 16px/24px 'Inter Variable', system-ui, sans-serif; color: var(--white); text-wrap: balance; }
 body.laid #fly, body:not(.laid) #back { display: none; }
-dl { padding: 8px 0; border: solid var(--line); border-width: 1px 0; display: grid; grid-template-columns: repeat(4, auto); gap: var(--gap); }
+dl { padding: 12px 0; border: solid var(--line); border-width: 1px 0; display: grid; grid-template-columns: repeat(4, auto); gap: var(--gap); }
 dl div { min-width: 0; white-space: nowrap; }
 dt { color: var(--quiet); font-size: 13px; line-height: 21px; }
 dd { font-variant-numeric: tabular-nums; }
 
 /* The other angles fill what is left of the column. */
-#others { flex: 1 0 9.5rem; min-height: 0; padding-bottom: 12px; display: flex; flex-direction: column; gap: 6px; }
+#others { flex: 1 0 13rem; min-height: 0; padding: 8px 0 12px; display: flex; flex-direction: column; gap: 8px; }
 h3 { flex: none; font-size: 13px; line-height: 21px; color: var(--quiet); }
-#angles { flex: 1; min-height: 0; container-type: size; }
-#others ul { list-style: none; margin: 0; padding: 0; height: 100%; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: minmax(0, 1fr); gap: 12px 8px; }
+#angles { flex: 1; min-height: 0; }
+#others ul { list-style: none; margin: 0; padding: 0; height: 100%; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 12px 8px; }
 #others li { min-height: 0; }
 #others button { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 0 5px; width: 100%; height: 100%; padding: 0; background: none; text-align: left; font: 400 13px/21px 'Inter Variable', system-ui, sans-serif; }
 #others img { display: block; width: 100%; height: calc(100% - 25px); object-fit: cover; border-radius: 3px; margin-bottom: 4px; }
 #others b { font-weight: 400; color: var(--text); }
 #others span { color: var(--quiet); }
-@container (max-height: 26rem) { #others li:nth-child(n + 5) { display: none; } }
-@container (max-height: 15rem) {
-  #others ul { grid-template-columns: repeat(3, 1fr); }
-  #others li:nth-child(n + 4) { display: none; }
-}
 /* What comes next takes the place of the other angles while a flight plays. */
 body.playing #title button { display: none; }
 body.playing #others button { pointer-events: none; }
@@ -220,8 +215,6 @@ body.loading :is(#view, #console) { opacity: 0; pointer-events: none; transition
 #zoom p { position: absolute; left: 24px; bottom: 24px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); pointer-events: none; }
 #zoom form { position: absolute; right: 24px; top: 14px; }
 
-@media (max-width: 90rem) { dl { grid-template-columns: 1fr 1fr; } }
-
 @media (max-width: 52rem) {
   :root { --margin: 8px; }
   body { grid-template: 48px minmax(0, 1fr) 44dvh 60px / minmax(0, 1fr); }
@@ -230,7 +223,7 @@ body.loading :is(#view, #console) { opacity: 0; pointer-events: none; transition
   #facts { display: none; }
   #download { grid-column: 2; }
   #panel { grid-area: 3 / 1; }
-  #others { flex: none; height: 11rem; }
+  #others { flex: none; height: 22rem; }
   #view { place-self: end stretch; width: auto; }
   #view label { display: none; }
   #material { margin: 0; }
