@@ -3,11 +3,11 @@ import { readdir, rm } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, KHRDracoMeshCompression } from '@gltf-transform/extensions';
-import { clearNodeTransform, prune, textureCompress } from '@gltf-transform/functions';
+import { clearNodeTransform, prune } from '@gltf-transform/functions';
 import draco3d from 'draco3dgltf';
 import sharp from 'sharp';
 
-/** The longest side, in pixels, that all the textures laid side by side may add up to. */
+/** All the textures together may take as much as one square of this many pixels a side. */
 const TEXTURE_SIDE = 8192;
 
 /**
@@ -29,11 +29,17 @@ export async function convertModel(from: string, to: string, ground: number): Pr
   clearNodeTransform(turned);
   for (const node of turned.listChildren()) clearNodeTransform(node);
 
-  const count = Math.max(model.getRoot().listTextures().length, 1);
-  const side = TEXTURE_SIDE / 2 ** Math.ceil(Math.log2(Math.sqrt(count)));
-  await model.transform(
-    textureCompress({ encoder: sharp, targetFormat: 'jpeg', quality: 88, resize: [side, side] }),
-    prune());
+  const textures = await Promise.all(model.getRoot().listTextures().map(async (texture) => {
+    const { width, height } = await sharp(texture.getImage()!).metadata();
+    return { texture, width, height };
+  }));
+  const total = textures.reduce((sum, { width, height }) => sum + width * height, 0);
+  const shrink = Math.min(1, TEXTURE_SIDE / Math.sqrt(total));
+  for (const { texture, width } of textures) {
+    texture.setImage(await sharp(texture.getImage()!)
+      .resize(Math.round(width * shrink)).jpeg({ quality: 88 }).toBuffer()).setMimeType('image/jpeg');
+  }
+  await model.transform(prune());
   await io.write(to, model);
 }
 
