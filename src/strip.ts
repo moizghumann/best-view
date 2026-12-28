@@ -1,9 +1,9 @@
 import type { Photo } from './data/poses.ts';
 
 const PHOTOS_PER_SECOND = 4;
-/** Pixels between two tiles, inside a tile beside its bars, and above the bars. */
-const GAP = 8;
-const PAD = 12;
+/** Pixels between two flights, and above the bars. */
+const GAP = 32;
+const ABOVE = 12;
 /** How tall the best bar is, in pixels. */
 const TALL = 36;
 /** The height of a bar whose photo does not show what is being looked at, in pixels. */
@@ -144,21 +144,20 @@ export class Strip {
     if (!clientWidth) return;
     canvas.width = Math.round(clientWidth * devicePixelRatio);
     canvas.height = Math.round(clientHeight * devicePixelRatio);
-    // Each flight gets a tile, as wide as its number of photos asks for.
+    // Each flight is as wide as its number of photos asks for.
     const starts = this.photos.flatMap((photo, i) =>
       (i && photo.flight === this.photos[i - 1]!.flight ? [] : [i]));
-    const beside = starts.length * PAD * 2 + (starts.length - 1) * GAP;
-    this.pitch = (clientWidth - beside) / this.photos.length;
+    const gap = Math.min(GAP, clientWidth / 24);
+    this.pitch = (clientWidth - (starts.length - 1) * gap) / this.photos.length;
     this.places = [];
-    names.replaceChildren(...starts.map((start, tile) => {
-      const end = starts[tile + 1] ?? this.photos.length;
-      const left = start * this.pitch + tile * (PAD * 2 + GAP);
-      for (let i = start; i < end; i++) this.places.push(left + PAD + (i - start + 0.5) * this.pitch);
+    names.replaceChildren(...starts.map((start, nth) => {
+      const end = starts[nth + 1] ?? this.photos.length;
+      const left = start * this.pitch + nth * gap;
+      for (let i = start; i < end; i++) this.places.push(left + (i - start + 0.5) * this.pitch);
       const name = document.createElement('span');
-      name.className = 'tile';
       name.textContent = `Flight ${this.photos[start]!.flight}`;
       name.style.left = `${left}px`;
-      name.style.width = `${(end - start) * this.pitch + PAD * 2}px`;
+      name.style.width = `${(end - start) * this.pitch}px`;
       return name;
     }));
     this.wake();
@@ -187,7 +186,7 @@ export class Strip {
     const { width, height } = canvas;
     const ratio = devicePixelRatio;
     const thick = Math.max(Math.round(this.pitch * ratio * 0.45), 1);
-    const floor = (PAD + TALL) * ratio;
+    const floor = (ABOVE + TALL) * ratio;
     context.clearRect(0, 0, width, height);
     const bar = (place: number, tall: number, light: number, wide = thick) => {
       context.fillStyle = `rgb(255 255 255 / ${light})`;
