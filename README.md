@@ -39,8 +39,8 @@ Drag to turn around the tower, scroll to zoom towards the part of it under the p
 shift to move up and down it.
 
 Keys: F flies to the photo, left and right open the photos taken before and after it, space plays the
-flights, L turns the photo light on and off, M measures between two clicks, and Escape goes back to the
-best match. 1, 2 and 3 pick points, model or photo.
+flights, L turns the photo light on and off, M measures between two clicks, and Escape stops playing,
+stops measuring, or goes back to the best match. 1, 2 and 3 pick points, model or photo.
 
 While developing, `?data=/another-folder` reads a different tower from `public`, and
 `?tower=stand-in` shows the stand-in.
