@@ -1,0 +1,144 @@
+:root {
+  --ink: #16242d;
+  --quiet: #51626d;
+  --panel: #f3f6f7;
+  --line: #ccd6db;
+  --mark: #ffd21a;
+  font: 400 1rem/1.5 Barlow, sans-serif;
+  color: var(--ink);
+  background: var(--panel);
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  height: 100dvh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(22rem, 42vw, 52rem);
+}
+
+#view { position: relative; overflow: hidden; }
+#view canvas { display: block; outline: none; touch-action: none; }
+
+#modes {
+  position: absolute;
+  top: 1rem;
+  left: 1rem;
+  margin: 0;
+  padding: 0.25rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: var(--panel);
+  display: flex;
+  font-weight: 500;
+}
+#modes label { cursor: pointer; }
+#modes input { position: absolute; opacity: 0; }
+#modes span { display: block; padding: 0.35rem 0.9rem; border-radius: 0.3rem; }
+#modes input:checked + span { background: var(--ink); color: #fff; }
+
+/* The same ring marks the middle of the 3D view and that spot in the photo. */
+.reticle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 2.25rem;
+  height: 2.25rem;
+  translate: -50% -50%;
+  border: 3px solid var(--mark);
+  border-radius: 50%;
+  outline: 1.5px solid var(--ink);
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+  pointer-events: none;
+}
+
+#hint {
+  position: absolute;
+  top: 1.1rem;
+  left: 0.9rem;
+  padding: 0.3rem 0.6rem;
+  border-radius: 0.3rem;
+  background: var(--ink);
+  color: #fff;
+  font-size: 0.9rem;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+#panel { display: flex; flex-direction: column; overflow-y: auto; }
+
+#frame {
+  position: relative;
+  flex: none;
+  aspect-ratio: 1.5;
+  overflow: hidden;
+  background: #dde5e9;
+}
+#frame img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+/* The incoming photo fades in over the outgoing one, so nothing shows through. */
+#frame img.shown { opacity: 1; z-index: 1; }
+#frame img:not(.shown) { transition-delay: 0.25s; transition-duration: 0s; }
+#frame .reticle { z-index: 2; transition: left 0.2s, top 0.2s; }
+#frame[aria-busy] .reticle { visibility: hidden; }
+
+#message {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 2rem;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+#about { padding: 1.5rem; }
+h1 { margin: 0; font-size: 2rem; font-weight: 600; line-height: 1.15; }
+dl { margin: 1.25rem 0 1.5rem; display: flex; gap: 2.5rem; }
+dt { color: var(--quiet); }
+dd { margin: 0; font-size: 1.35rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+
+#actions { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+button {
+  padding: 0.55rem 1.1rem;
+  border: 1.5px solid var(--ink);
+  border-radius: 0.4rem;
+  background: var(--ink);
+  color: #fff;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+button:hover { background: #2a3f4c; }
+#release { background: transparent; color: var(--ink); }
+#release:hover { background: #e2eaed; }
+
+button:focus-visible, #modes input:focus-visible + span {
+  outline: 3px solid var(--mark);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--ink);
+}
+
+#source { margin: auto 1.5rem 1.25rem; margin-inline-start: 1.5rem; color: var(--quiet); }
+
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+@media (max-width: 52rem) {
+  body { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); }
+  #panel { max-height: 55dvh; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #frame img, #frame .reticle { transition: none; }
+}

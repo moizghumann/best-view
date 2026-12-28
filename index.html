@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Best view</title>
+    <link rel="icon" href="data:," />
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body>
+    <main id="view" aria-label="3D tower. Drag to orbit, right-drag to pan, scroll to zoom.">
+      <fieldset id="modes">
+        <legend class="unseen">What to show</legend>
+        <label><input type="radio" name="mode" value="best" checked /><span>Best view</span></label>
+        <label><input type="radio" name="mode" value="captures" /><span>Capture layer</span></label>
+      </fieldset>
+      <div class="reticle" id="aim" aria-hidden="true"></div>
+      <div id="hint" hidden></div>
+    </main>
+    <aside id="panel" aria-label="Matching photo">
+      <div id="frame">
+        <img alt="" />
+        <img alt="" />
+        <div class="reticle" id="spot" aria-hidden="true" hidden></div>
+        <p id="message">Loading the tower</p>
+      </div>
+      <div id="about" hidden>
+        <h1 id="name" aria-live="polite"></h1>
+        <dl>
+          <div><dt>Flight</dt><dd id="flight"></dd></div>
+          <div><dt>Angle from your view</dt><dd id="angle"></dd></div>
+        </dl>
+        <div id="actions">
+          <button id="fly" type="button">Fly to this photo</button>
+          <button id="release" type="button" hidden>Back to best match</button>
+        </div>
+      </div>
+      <p id="source"></p>
+    </aside>
+  </body>
+</html>

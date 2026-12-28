@@ -1,0 +1,100 @@
+import { describe, expect, test } from 'vitest';
+import { Quaternion, Vector3 } from 'three';
+import { madeUpPoses } from '../fixtures/madeUpTower.ts';
+import { parsePoses, type Photo } from '../src/data/poses.ts';
+import { measure, pickBest, scorePhoto } from '../src/match/picker.ts';
+import { findTarget } from '../src/match/target.ts';
+import { buildTower } from '../src/scene/tower.ts';
+
+const tower = parsePoses(madeUpPoses());
+const { solids } = buildTower(tower.center, tower.height);
+const forward = (q: Quaternion) => new Vector3(0, 0, -1).applyQuaternion(q);
+const targetFrom = (position: Vector3, direction: Vector3) =>
+  findTarget(position, direction, solids, tower.center, tower.height);
+
+/** A photo at `position` that looks at `at`. */
+function photo(id: string, position: Vector3, at: Vector3): Photo {
+  return {
+    id, full: '', thumb: '', flight: 1, position, vfov: 0.81, aspect: 1.5,
+    quaternion: new Quaternion().setFromUnitVectors(
+      new Vector3(0, 0, -1), at.clone().sub(position).normalize()),
+  };
+}
+
+test.each(tower.photos.map((p) => [p.id, p] as const))(
+  'standing where %s was taken gives back that photo', (_, p) => {
+    const target = targetFrom(p.position, forward(p.quaternion))!;
+    expect(pickBest(tower.photos, p, target)).toBe(p);
+  });
+
+test('a photo facing away is never chosen, even when it is the closest', () => {
+  const target = new Vector3(0, 10, 0);
+  const view = { position: new Vector3(0, 10, 20), vfov: 0.81 };
+  const away = photo('away', new Vector3(0, 10, 19.9), new Vector3(0, 10, 60));
+  const facing = photo('facing', new Vector3(9, 10, 24), target);
+  expect(scorePhoto(away, view, target)).toBe(Infinity);
+  expect(pickBest([away, facing], view, target)).toBe(facing);
+  expect(pickBest([away], view, target)).toBeNull();
+});
+
+describe('switching', () => {
+  const target = new Vector3(0, 10, 0);
+  const at = (degrees: number) => {
+    const a = (degrees * Math.PI) / 180;
+    return new Vector3(20 * Math.sin(a), 10, 20 * Math.cos(a));
+  };
+  const a = photo('a', at(0), target);
+  const b = photo('b', at(10), target);
+
+  test('keeps the current photo when the other is only slightly better', () => {
+    const view = { position: at(5.5), vfov: 0.81 };
+    expect(pickBest([a, b], view, target)).toBe(b);
+    expect(pickBest([a, b], view, target, a)).toBe(a);
+  });
+
+  test('switches when the other is clearly better', () => {
+    expect(pickBest([a, b], { position: at(9), vfov: 0.81 }, target, a)).toBe(b);
+  });
+
+  test('drops the current photo when it no longer shows the target', () => {
+    const lost = photo('lost', at(0), new Vector3(60, 10, 0));
+    expect(pickBest([lost, b], { position: at(1), vfov: 0.81 }, target, lost)).toBe(b);
+  });
+});
+
+test('over 2,000 random views the chosen photo always has the target in frame', () => {
+  let seed = 7;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  let chosen = 0;
+  for (let i = 0; i < 2000; i++) {
+    const angle = random() * 2 * Math.PI;
+    const radius = 8 + random() * 60;
+    const position = new Vector3(
+      tower.center.x + radius * Math.cos(angle), 2 + random() * 55,
+      tower.center.z + radius * Math.sin(angle));
+    const aim = tower.center.clone().setY(random() * tower.height);
+    const target = targetFrom(position, aim.sub(position).normalize())!;
+    const best = pickBest(tower.photos, { position, vfov: 0.81 }, target);
+    if (!best) continue;
+    chosen++;
+    const { x, y } = measure(best, { position, vfov: 0.81 }, target).inPhoto!;
+    expect(Math.max(Math.abs(x), Math.abs(y))).toBeLessThanOrEqual(0.9);
+  }
+  expect(chosen).toBeGreaterThan(1200);
+});
+
+test('one slow orbit never switches back to a photo it has just left', () => {
+  const history: string[] = [];
+  let current: Photo | null = null;
+  for (let degrees = 0; degrees < 360; degrees += 0.25) {
+    const a = (degrees * Math.PI) / 180;
+    const position = tower.center.clone()
+      .add(new Vector3(35 * Math.cos(a), 24, 35 * Math.sin(a)));
+    const aim = tower.center.clone().setY(21).sub(position).normalize();
+    current = pickBest(tower.photos, { position, vfov: 0.81 }, targetFrom(position, aim)!, current);
+    expect(current).not.toBeNull();
+    if (history.at(-1) !== current!.id) history.push(current!.id);
+  }
+  const returns = history.filter((id, i) => i > 1 && history[i - 2] === id);
+  expect(returns).toEqual([]);
+});
