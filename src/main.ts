@@ -1,14 +1,17 @@
+import '@fontsource-variable/geist-mono';
 import '@fontsource-variable/inter';
 import './style.css';
 import type { Vector3 } from 'three';
 import { parsePoses, photoRoll, towerFileUrl, type Photo, type Tower } from './data/poses.ts';
-import { measure, otherAngles, pickBest, type View } from './match/picker.ts';
-import { describe } from './match/words.ts';
-import { Panel } from './panel.ts';
+import { measure, otherAngles, pickBest, rate, type Hides, type View } from './match/picker.ts';
+import { describe, side } from './match/words.ts';
+import { Material } from './material.ts';
+import { Panel, type Other } from './panel.ts';
 import { loadClouds, standInClouds, type Clouds } from './scene/cloud.ts';
 import { Ruler } from './ruler.ts';
 import { Viewer } from './scene/viewer.ts';
-import { Timeline } from './timeline.ts';
+import { scramble } from './scramble.ts';
+import { Strip } from './strip.ts';
 import { Zoom } from './zoom.ts';
 
 const address = new URLSearchParams(location.search);
@@ -53,36 +56,61 @@ async function load() {
 const panel = new Panel();
 
 function start(tower: Tower, clouds: Clouds) {
+  const { photos, center } = tower;
+  const mesh = tower.model?.mesh;
   let seen: { view: View; target: Vector3 | null } | null = null;
   let best: Photo | null = null;
   /** A photo the person opened. It stays until released or flown to. */
   let held: Photo | null = null;
-  /** A photo to lay over the 3D view once the view has flown to it. */
+  /** The photo laid over the 3D view, and whether the view has reached it. */
   let laid: Photo | null = null;
+  let landed = false;
+  let peeking = false;
+  let playing = false;
   const overlay = element<HTMLImageElement>('#overlay');
-  const strength = element<HTMLElement>('#strength');
+  const lamp = element<HTMLInputElement>('#lamp');
+  const flights = element<HTMLInputElement>('#flights');
+  const ruled = element<HTMLInputElement>('#measure');
+  const peek = element<HTMLElement>('#peek');
+
+  /** Another photo, with the side it was taken from and how far round from the view that is. */
+  const other = (photo: Photo, view: View, target: Vector3): Other => {
+    const from = side(center, photo.position);
+    return {
+      photo,
+      side: from[0]!.toUpperCase() + from.slice(1),
+      turn: `${Math.round(measure(photo, view, target).angle)}°`,
+    };
+  };
+
+  /** Raises each bar of the strip by how well its photo matches the view. */
+  const raise = (view: View, target: Vector3 | null, hides?: Hides) => {
+    strip.rate(target ? rate(photos, view, target, hides) : photos.map(() => 0));
+  };
 
   const refresh = () => {
     if (!seen) return;
     const { view, target } = seen;
-    best = target && pickBest(tower.photos, view, target, best, viewer.hides);
+    best = target && pickBest(photos, view, target, best, viewer.hides);
     const photo = held ?? best;
     viewer.markPhoto(photo);
-    if (photo) timeline.show(photo);
     if (photo) {
+      strip.show(photo);
+      if (!playing) void material.show(photo);
       void panel.show({
         photo,
-        place: target ? describe(target, tower.center, photo.position) : photo.id,
+        place: target ? describe(target, center, photo.position) : photo.id,
         measure: target && measure(photo, view, target),
         away: target && photo.position.distanceTo(target),
         held: held !== null,
-        others: target ? otherAngles(tower.photos, view, target, photo, 4) : [],
+        others: target && !playing
+          ? otherAngles(photos, view, target, photo, 6).map((each) => other(each, view, target)) : [],
       });
     } else {
-      const instead = target ? otherAngles(tower.photos, view, target, null, 4) : [];
+      const instead = target
+        ? otherAngles(photos, view, target, null, 6).map((each) => other(each, view, target)) : [];
       panel.say(!target ? 'You are looking away from the tower.' : instead.length
-        ? 'The drone took no photo of this from your side.'
-        : 'No photo shows this spot. Turn on Flights to see where the photos were taken.', instead);
+        ? 'The drone took no photo of this from your side.' : 'No photo shows this spot.', instead);
     }
     joinRings();
   };
@@ -90,7 +118,7 @@ function start(tower: Tower, clouds: Clouds) {
   /** Draws the line from the middle of the 3D view to the same spot in the photo. */
   const joinRings = () => {
     const [aim, spot] = [element<HTMLElement>('#aim'), element<HTMLElement>('#spot')];
-    aim.hidden = !panel.photo || laid !== null;
+    aim.hidden = !panel.photo || laid !== null || ruled.checked;
     const shown = !aim.hidden && !spot.hidden && innerWidth > 832;
     element('#link').classList.toggle('shown', shown);
     if (!shown) return;
@@ -109,20 +137,23 @@ function start(tower: Tower, clouds: Clouds) {
     onMove(view, target) {
       ruler.draw();
       seen = { view, target };
+      raise(view, target);
       if (!panel.photo) return;
       panel.point(target && measure(panel.photo, view, target).inPhoto);
       joinRings();
     },
     onSettle(view, target) {
       seen = { view, target };
+      landed = laid !== null;
+      viewer.setSharp(landed);
       refresh();
-      strength.hidden = overlay.hidden = !laid;
-      viewer.setSharp(laid !== null);
+      raise(view, target, viewer.hides);
+      if (!landed) return;
+      overlay.classList.add('landing');
+      setTimeout(() => overlay.classList.remove('landing'), 400);
+      drawOverlay();
     },
-    onGrab() {
-      laid = null;
-      strength.hidden = overlay.hidden = true;
-    },
+    onGrab() { if (laid) material.leave(); },
     onOpen: open,
     onPoint(point) { ruler.add(point); },
     onHover(photo, x, y) {
@@ -138,11 +169,80 @@ function start(tower: Tower, clouds: Clouds) {
 
   const ruler = new Ruler(viewer.project);
 
-  function open(photo: Photo) { held = photo; refresh(); }
+  const drawOverlay = () => {
+    overlay.style.opacity = String(landed ? (material.value - material.last) / (1 - material.last) : 0);
+  };
+
+  /** Flies to where a photo was taken and lays it over the 3D view. */
+  const lay = (photo: Photo) => {
+    laid = photo;
+    landed = false;
+    document.body.classList.add('laid');
+    drawOverlay();
+    overlay.src = photo.full;
+    overlay.style.rotate = `${photoRoll(photo)}rad`;       // the 3D view is always level
+    held = null;
+    best = photo;
+    viewer.flyTo(photo);
+  };
+
+  const material = new Material(mesh ? ['Points', '3D model', 'Photo'] : ['Points', 'Photo'], (value) => {
+    if (mesh) void viewer.setModel(mesh, Math.min(value / 0.5, 1));
+    if (value > material.last) {
+      if (!laid && panel.photo) lay(panel.photo);
+    } else if (laid) {
+      laid = null;
+      landed = false;
+      document.body.classList.remove('laid');
+      viewer.setSharp(false);
+      joinRings();
+    }
+    drawOverlay();
+  });
+
+  function open(photo: Photo) {
+    if (laid) { lay(photo); return; }
+    held = photo;
+    refresh();
+  }
+
+  const showCaptures = () => viewer.showCaptures(flights.checked || peeking || playing);
+  const strip = new Strip(photos, {
+    onSeek(at, plays) {
+      if (laid) material.leave();
+      playing = plays;
+      document.body.classList.toggle('playing', playing);
+      showCaptures();
+      viewer.rideTo(at);
+      const photo = photos[Math.round(at)]!;
+      if (photo !== held) open(photo);
+      for (const ahead of photos.slice(Math.round(at) + 1, Math.round(at) + 6)) new Image().src = ahead.full;
+    },
+    onStop() {
+      playing = false;
+      document.body.classList.remove('playing');
+      showCaptures();
+      viewer.endRide();
+      refresh();
+    },
+    onPeek(photo, x) {
+      peeking = photo !== null && !laid;
+      showCaptures();
+      viewer.hoverPhoto(photo);
+      peek.hidden = !photo;
+      if (!photo) return;
+      peek.querySelector('img')!.src = photo.thumb;
+      peek.querySelector('b')!.textContent = photo.id;
+      peek.querySelector('span')!.textContent = `${Math.round(photo.position.y)} m up`;
+      const { width, height } = peek.getBoundingClientRect();
+      const left = Math.min(Math.max(x - width / 2, 8), innerWidth - width - 8);
+      peek.style.translate = `${left}px ${element('#console').getBoundingClientRect().top - height - 8}px`;
+    },
+  });
 
   const facts: [string, string][] = [
     [(viewer.pointCount / 1e6).toFixed(1), 'million points'],
-    [String(tower.photos.length), tower.source === 'made-up' ? 'placeholder photos' : 'photos'],
+    [String(photos.length), tower.source === 'made-up' ? 'placeholder photos' : 'photos'],
     [`${Math.round(tower.height)} m`, 'tall'],
   ];
   element('#facts').replaceChildren(...facts.map(([value, name]) => {
@@ -156,92 +256,50 @@ function start(tower: Tower, clouds: Clouds) {
     const link = document.createElement('a');
     link.href = towerFileUrl(BASE, tower.model.download);
     link.download = '';
-    link.textContent = 'Download OBJ';
+    link.innerHTML = 'Download OBJ<svg class="icon"><use href="#icon-save" /></svg>';
     element('#facts').append(link);
   }
+  element('h1').addEventListener('pointerenter', () => scramble(element('#wordmark'), 'BEST VIEW'));
 
-  const mesh = tower.model?.mesh;
-  if (mesh) {
-    const shapes = element<HTMLElement>('#shapes');
-    shapes.hidden = false;
-    shapes.addEventListener('change', (event) => {
-      void viewer.showMesh((event.target as HTMLInputElement).value === 'mesh' ? mesh : null);
-    });
-  }
-
-  const timeline = new Timeline(tower.photos, {
-    onSeek(at, playing) {
-      document.body.classList.toggle('playing', playing);
-      viewer.rideTo(at);
-      const photo = tower.photos[Math.round(at)]!;
-      if (photo !== held) open(photo);
-      for (const ahead of tower.photos.slice(Math.round(at) + 1, Math.round(at) + 6)) new Image().src = ahead.full;
-    },
-    onStop() {
-      document.body.classList.remove('playing');
-      viewer.endRide();
-      refresh();
-    },
-  });
-
-  element<HTMLInputElement>('#flights').addEventListener('change', (event) => {
-    const { checked } = event.target as HTMLInputElement;
-    viewer.showCaptures(checked);
-    timeline.setVisible(checked);
-    element<HTMLElement>('#facts').hidden = checked;
-  });
-  element<HTMLInputElement>('#lamp').addEventListener('change', (event) => {
-    viewer.setLampStrength((event.target as HTMLInputElement).checked ? 1 : 0);
-  });
-  const fly = (photo: Photo) => {
-    strength.hidden = overlay.hidden = true;
-    held = null;
-    best = photo;
-    viewer.flyTo(photo);
-  };
-  panel.onFly = (photo) => { laid = null; fly(photo); };
-  panel.onLay = (photo) => {
-    laid = photo;
-    overlay.src = photo.full;
-    overlay.style.rotate = `${photoRoll(photo)}rad`;      // the 3D view is always level
-    fly(photo);
-  };
-  panel.onOpen = open;
-  const zoom = new Zoom();
-  panel.onCloser = (photo, place) => zoom.open(photo, place);
-  strength.addEventListener('input', (event) => {
-    overlay.style.opacity = String(Number((event.target as HTMLInputElement).value) / 100);
-  });
-  const release = () => { held = null; refresh(); };
-  panel.onRelease = release;
-
-  /** Opens the photo taken before or after the one on screen. */
-  const step = (by: number) => {
-    const next = panel.photo && tower.photos[tower.photos.indexOf(panel.photo) + by];
-    if (next) open(next);
-  };
-  const ruled = element<HTMLInputElement>('#measure');
+  flights.addEventListener('change', showCaptures);
+  lamp.addEventListener('change', () => viewer.setLampStrength(lamp.checked ? 1 : 0));
   ruled.addEventListener('change', () => {
     viewer.measuring = ruled.checked;
     document.body.classList.toggle('measuring', ruled.checked);
     ruler.clear();
+    joinRings();
   });
-  const flights = element<HTMLInputElement>('#flights');
-  const lamp = element<HTMLInputElement>('#lamp');
+
+  panel.onFly = () => material.glide(1);
+  panel.onBack = () => material.leave();
+  panel.onOpen = open;
+  const zoom = new Zoom();
+  panel.onCloser = (photo, place) => zoom.open(photo, place);
+  const release = () => {
+    if (laid) material.leave();
+    held = null;
+    refresh();
+  };
+  panel.onRelease = release;
+
+  /** Opens the photo taken before or after the one on screen. */
+  const step = (by: number) => {
+    const next = panel.photo && photos[photos.indexOf(panel.photo) + by];
+    if (next) open(next);
+  };
   const keys: Record<string, () => void> = {
     ArrowLeft: () => step(-1),
     ArrowRight: () => step(1),
     Escape: release,
     f: () => { if (panel.photo) panel.onFly(panel.photo); },
-    o: () => { if (panel.photo) panel.onLay(panel.photo); },
     l: () => lamp.click(),
     m: () => ruled.click(),
-    ' ': () => { if (!flights.checked) flights.click(); timeline.toggle(); },
+    ' ': () => strip.toggle(),
   };
   addEventListener('keydown', (event) => {
-    const inControl = event.target instanceof HTMLInputElement
-      || (event.target instanceof HTMLButtonElement && event.key === ' ');
-    if (inControl || event.metaKey || event.ctrlKey || event.altKey || document.querySelector('dialog[open]')) return;
+    const onButton = event.key === ' '
+      && (event.target instanceof HTMLButtonElement || event.target instanceof HTMLInputElement);
+    if (onButton || event.metaKey || event.ctrlKey || event.altKey || document.querySelector('dialog[open]')) return;
     const act = keys[event.key];
     if (!act) return;
     event.preventDefault();

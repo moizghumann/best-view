@@ -13,8 +13,11 @@ export interface Seen {
   away: number | null;
   /** The person opened this photo, so it stays whatever the view does. */
   held: boolean;
-  others: Photo[];
+  others: Other[];
 }
+
+/** Another photo to open, with a few words on how it differs. */
+export interface Other { photo: Photo; side: string; turn: string }
 
 /** The photo on the right. The old photo stays up until the new one is ready to draw. */
 export class Panel {
@@ -28,7 +31,8 @@ export class Panel {
   private drawn: Photo | null = null;
 
   onFly: (photo: Photo) => void = () => {};
-  onLay: (photo: Photo) => void = () => {};
+  /** Takes the photo off the 3D view. */
+  onBack: () => void = () => {};
   onOpen: (photo: Photo) => void = () => {};
   onRelease: () => void = () => {};
   /** The photo was clicked, to see it larger. */
@@ -38,7 +42,7 @@ export class Panel {
 
   constructor() {
     element('fly').addEventListener('click', () => { if (this.drawn) this.onFly(this.drawn); });
-    element('lay').addEventListener('click', () => { if (this.drawn) this.onLay(this.drawn); });
+    element('back').addEventListener('click', () => this.onBack());
     element('closer').addEventListener('click', () => {
       if (this.drawn && this.seen) this.onCloser(this.drawn, this.seen.place);
     });
@@ -49,7 +53,7 @@ export class Panel {
   get photo() { return this.drawn; }
 
   /** Shows a sentence in place of a photo, and photos to open instead. */
-  say(text: string, instead: Photo[] = []) {
+  say(text: string, instead: Other[] = []) {
     this.seen = this.drawn = null;
     this.images.forEach((image) => image.classList.remove('shown'));
     this.frame.removeAttribute('aria-busy');
@@ -112,24 +116,28 @@ export class Panel {
     element('place').textContent = place;
     element('name').textContent = photo.id;
     element('flight').textContent = `flight ${photo.flight}`;
-    element('angle').textContent = measure ? `${Math.round(measure.angle)}°` : 'Facing away';
-    element('away').textContent = away === null ? '–' : `${Math.round(away)} m`;
+    element('angle').textContent = `${Math.round(measure?.angle ?? 180)}°`;
+    element('away').textContent = away === null ? '' : `${Math.round(away)} m`;
+    element('away').parentElement!.hidden = away === null;
     element('release').hidden = !held;
     this.point(measure?.inPhoto ?? null);
     this.offer('Other angles', others);
   }
 
-  private offer(title: string, photos: Photo[]) {
+  private offer(title: string, photos: Other[]) {
     const section = element('others');
     section.hidden = !photos.length;
     section.querySelector('h3')!.textContent = title;
-    section.querySelector('ul')!.replaceChildren(...photos.map((other) => {
+    section.querySelector('ul')!.replaceChildren(...photos.map(({ photo: other, side, turn }) => {
       const image = new Image();
       image.src = other.thumb;
-      image.alt = `Open ${other.id}, flight ${other.flight}`;
+      image.alt = '';
       const button = document.createElement('button');
       button.type = 'button';
-      button.append(image);
+      const [name, more] = [document.createElement('b'), document.createElement('span')];
+      name.textContent = side;
+      more.textContent = turn;
+      button.append(image, name, ' ', more);
       button.addEventListener('click', () => this.onOpen(other));
       const item = document.createElement('li');
       item.append(button);

@@ -10,33 +10,30 @@
     <script type="module" src="/src/main.ts"></script>
   </head>
   <body>
-    <canvas id="canvas" tabindex="0" aria-label="3D tower. Drag to orbit, right-drag to pan, scroll to zoom, double-click to look closer."></canvas>
+    <!-- One set of icons: 14 pixels, hairline strokes. -->
+    <svg hidden>
+      <symbol id="icon-mark" viewBox="0 0 14 14"><circle cx="7" cy="7" r="5.5" /><circle cx="7" cy="7" r="1.6" class="full" /></symbol>
+      <symbol id="icon-plus" viewBox="0 0 14 14"><path d="M7 2v10M2 7h10" /></symbol>
+      <symbol id="icon-go" viewBox="0 0 14 14"><path d="M3.5 10.5l7-7M5 3.5h5.5V9" /></symbol>
+      <symbol id="icon-save" viewBox="0 0 14 14"><path d="M7 2v7M4 6.2L7 9.2l3-3M2.5 12h9" /></symbol>
+      <symbol id="icon-play" viewBox="0 0 14 14"><path d="M4 2.5v9l7.5-4.5z" class="full" /></symbol>
+      <symbol id="icon-pause" viewBox="0 0 14 14"><path d="M4.5 2.5v9M9.5 2.5v9" class="thick" /></symbol>
+    </svg>
+
     <main id="stage">
-      <img id="overlay" alt="" hidden />
+      <canvas id="canvas" tabindex="0" aria-label="3D tower. Drag to orbit, right-drag to pan, scroll to zoom, double-click to look closer."></canvas>
+      <img id="overlay" alt="" />
       <div class="ring" id="aim" aria-hidden="true" hidden></div>
     </main>
     <svg id="link" aria-hidden="true"><line /></svg>
-    <svg id="ruler" aria-hidden="true"><line hidden /><circle r="4" hidden /><circle r="4" hidden /></svg>
+    <svg id="ruler" aria-hidden="true"><line hidden /><circle r="3.5" hidden /><circle r="3.5" hidden /></svg>
     <p id="length" hidden><b></b><span></span></p>
+
     <header id="top">
-      <h1>Best view</h1>
-      <div id="views">
-        <fieldset id="shapes" hidden>
-          <legend class="unseen">How to draw the tower</legend>
-          <label><input type="radio" name="shape" value="points" checked /><span>Points</span></label>
-          <label><input type="radio" name="shape" value="mesh" /><span>3D model</span></label>
-        </fieldset>
-        <label class="switch"><input type="checkbox" id="lamp" checked /><span>Photo light</span></label>
-        <label class="switch"><input type="checkbox" id="flights" /><span>Flights</span></label>
-        <label class="switch"><input type="checkbox" id="measure" /><span>Measure</span></label>
-      </div>
+      <h1 aria-label="Best view"><svg class="icon"><use href="#icon-mark" /></svg><span id="wordmark" aria-hidden="true">BEST VIEW</span></h1>
+      <p id="facts"></p>
     </header>
-    <p id="facts"></p>
-    <div id="timeline" hidden>
-      <button id="play" type="button" aria-label="Play the flights"><svg viewBox="0 0 12 12" aria-hidden="true"><path class="go" d="M2.5 1.2v9.6L10.8 6z" /><path class="wait" d="M2.5 1.5h2.4v9H2.5zM7.1 1.5h2.4v9H7.1z" /></svg></button>
-      <div id="track"><svg id="profile" role="img" aria-label="How high the drone was for each photo. Drag to look through them."></svg><div id="flight-names"></div></div>
-    </div>
-    <label id="strength" hidden>3D <input type="range" min="0" max="100" value="50" aria-label="Photo strength" /> Photo</label>
+
     <aside id="panel" aria-label="Matching photo">
       <div id="frame">
         <img alt="" />
@@ -53,8 +50,8 @@
           <div><dd id="name"></dd><dt id="flight"></dt></div>
         </dl>
         <div id="actions">
-          <button id="fly" type="button">Fly to photo</button>
-          <button id="lay" type="button">Lay over 3D</button>
+          <button id="fly" type="button" class="white">Fly to photo<svg class="icon"><use href="#icon-go" /></svg></button>
+          <button id="back" type="button">Back to 3D</button>
           <button id="release" type="button" hidden>Back to best match</button>
         </div>
       </div>
@@ -63,11 +60,34 @@
         <ul></ul>
       </section>
     </aside>
+
+    <footer id="console">
+      <section id="shots" aria-label="Every photo, in the order it was taken">
+        <button id="play" type="button" aria-label="Play the flights"><svg class="icon go"><use href="#icon-play" /></svg><svg class="icon wait"><use href="#icon-pause" /></svg></button>
+        <div>
+          <canvas id="strip" role="slider" tabindex="0" aria-label="Photos. A taller bar shows more of what you are looking at."></canvas>
+          <div id="flight-names"></div>
+        </div>
+      </section>
+      <section id="look" aria-label="How to draw the tower">
+        <div>
+          <div id="material" role="slider" tabindex="0" aria-label="From points to photo" aria-valuemin="0" aria-valuemax="100"><canvas></canvas><i></i></div>
+          <div id="stops"></div>
+        </div>
+        <div id="adds">
+          <label><input type="checkbox" id="lamp" checked />Photo light<svg class="icon"><use href="#icon-plus" /></svg></label>
+          <label><input type="checkbox" id="flights" />Flight paths<svg class="icon"><use href="#icon-plus" /></svg></label>
+          <label><input type="checkbox" id="measure" />Measure<svg class="icon"><use href="#icon-plus" /></svg></label>
+        </div>
+      </section>
+    </footer>
+
+    <figure id="peek" hidden><img alt="" /><figcaption><b></b><span></span></figcaption></figure>
     <div id="hint" hidden></div>
     <dialog id="zoom" aria-label="Photo">
       <img alt="" draggable="false" />
       <p></p>
-      <form method="dialog"><button autofocus>Close</button></form>
+      <form method="dialog"><button class="white" autofocus>Close</button></form>
     </dialog>
   </body>
 </html>

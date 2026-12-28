@@ -34,9 +34,9 @@ const CLICK_PIXELS = 5;
 const WARM_UP = 3;
 /** How long the scene takes to appear, in seconds. */
 const REVEAL = 4.6;
-/** The model takes over from the points from this height up, this many metres a second. */
+/** The edge between model and points starts at this height, and follows the slider this closely. */
 const LOWEST = -12;
-const MODEL_SPEED = 42;
+const FRONT_MS = 90;
 /** Slower than this and moving views are drawn with fewer points. */
 const SLOW_FRAME_MS = 24;
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -92,9 +92,9 @@ export class Viewer {
   /** Where the drone is along a flight being played, and whether the view goes with it. */
   private ride: { eye: Vector3; aim: Vector3; follow: boolean } | null = null;
   private model: Promise<Group> | null = null;
-  private wantsModel = false;
+  /** How much of the tower is drawn as the model, from the ground up: 0 to 1. */
+  private modelShare = 0;
 
-  /** `canvas` fills the window. `stage` is the part of it the panel leaves free. */
   constructor(canvas: HTMLCanvasElement, stage: HTMLElement, tower: Tower, clouds: Clouds, events: Events) {
     this.stage = stage;
     this.tower = tower;
@@ -135,7 +135,9 @@ export class Viewer {
   /** Where a point falls in the window, or null when it is behind the view. */
   readonly project = (point: Vector3) => {
     const at = point.clone().project(this.camera);
-    return at.z > 1 ? null : { x: (at.x + 1) / 2 * innerWidth, y: (1 - at.y) / 2 * innerHeight };
+    if (at.z > 1) return null;
+    const box = this.stage.getBoundingClientRect();
+    return { x: box.left + (at.x + 1) / 2 * box.width, y: box.top + (1 - at.y) / 2 * box.height };
   };
 
   get pointCount() { return this.cloud.count; }
@@ -144,6 +146,9 @@ export class Viewer {
     this.captures.setVisible(visible);
     if (!visible) this.events.onHover(null, 0, 0);
   }
+
+  /** Picks out one photo in the capture layer. */
+  hoverPhoto(photo: Photo | null) { this.captures.hover(photo); }
 
   /** Marks the photo in the capture layer, and lights what it shows. Without one, all is lit. */
   markPhoto(photo: Photo | null) {
@@ -163,10 +168,14 @@ export class Viewer {
     this.dirty = true;
   }
 
-  /** Points, or the textured model, which is loaded the first time it is asked for. */
-  async showMesh(url: string | null) {
-    this.wantsModel = url !== null;
-    if (url) this.model ??= loadMesh(url, this.look);
+  /**
+   * Draws the tower as the textured model up to a height, and as points above it. The model is
+   * loaded the first time it is asked for.
+   */
+  async setModel(url: string, share: number) {
+    if (share === this.modelShare) return;
+    this.modelShare = share;
+    this.model ??= loadMesh(url, this.look);
     const model = await this.model;
     if (!model) return;
     if (!model.parent) this.scene.add(model);
@@ -242,7 +251,7 @@ export class Viewer {
       const eased = MathUtils.smootherstep(t, 0, 1);
       this.camera.position.copy(path(eased));
       this.controls.target.lerpVectors(fromAim, toAim, eased);
-      this.camera.fov = MathUtils.lerp(fromFov, this.fov().window, eased);
+      this.camera.fov = MathUtils.lerp(fromFov, MathUtils.radToDeg(this.fov()), eased);
       this.camera.updateProjectionMatrix();
       if (t === 1) this.flight = null;
     };
@@ -263,12 +272,10 @@ export class Viewer {
     this.fly(to, aim, REVEAL * 1000);
   }
 
-  /** The vertical field of view, in degrees, of the stage and of the whole window. */
+  /** The vertical field of view, in radians, that holds the whole framed photo. */
   private fov() {
     const { clientWidth, clientHeight } = this.stage;
-    const stage = fittedFov(this.framed.vfov, this.framed.aspect, clientWidth / clientHeight);
-    const window = 2 * Math.atan(Math.tan(stage / 2) * innerHeight / clientHeight);
-    return { stage: MathUtils.radToDeg(stage), window: MathUtils.radToDeg(window) };
+    return fittedFov(this.framed.vfov, this.framed.aspect, clientWidth / clientHeight);
   }
 
   private tick(now: number) {
@@ -318,7 +325,7 @@ export class Viewer {
     }
     if (this.dirty || this.pipeline.unfinished) {
       const ratio = this.renderer.getPixelRatio();
-      const perMetre = innerHeight * ratio / 2 / Math.tan(MathUtils.degToRad(this.camera.fov) / 2);
+      const perMetre = this.stage.clientHeight * ratio / 2 / Math.tan(MathUtils.degToRad(this.camera.fov) / 2);
       this.cloud.detail(position, perMetre, ratio, moving ? this.coarse : STILL);
       this.pipeline.render(this.scene, this.over, this.camera, !this.dirty, this.shift);
       this.dirty = false;
@@ -329,12 +336,11 @@ export class Viewer {
   private animate(now: number, passed: number) {
     const { reveal, lampMix, modelFront } = this.look;
     if (modelFront.value !== NO_MODEL) {
-      const end = this.wantsModel ? this.tower.height + 12 : LOWEST;
-      const step = calm() ? Infinity : Math.min(passed, 100) / 1000 * MODEL_SPEED;
+      const end = LOWEST + this.modelShare * (this.tower.height + 12 - LOWEST);
       const left = end - modelFront.value;
-      modelFront.value += Math.sign(left) * Math.min(Math.abs(left), step);
       if (left) this.dirty = true;
-      else if (!this.wantsModel) modelFront.value = NO_MODEL;
+      if (Math.abs(left) < 0.05) modelFront.value = this.modelShare ? end : NO_MODEL;
+      else modelFront.value += left * (calm() ? 1 : 1 - Math.exp(-passed / FRONT_MS));
     }
     if (reveal.value < 10) {
       this.bornAt ||= now;
@@ -351,7 +357,7 @@ export class Viewer {
     const direction = this.camera.getWorldDirection(new Vector3());
     const { center, height } = this.tower;
     return [
-      { position: this.camera.position.clone(), vfov: MathUtils.degToRad(this.fov().stage) },
+      { position: this.camera.position.clone(), vfov: this.fov() },
       findTarget(this.camera.position, direction, this.solid, center, height)];
   }
 
@@ -374,23 +380,22 @@ export class Viewer {
     camera.updateMatrixWorld();
   };
 
-  /** Puts the middle of the view in the middle of the stage, plus a part of a pixel. */
+  /** Moves the picture by a part of a pixel. */
   private aimCanvas(x: number, y: number) {
-    const box = this.stage.getBoundingClientRect();
+    const { clientWidth, clientHeight } = this.stage;
     const ratio = this.renderer.getPixelRatio();
-    this.camera.setViewOffset(innerWidth, innerHeight,
-      innerWidth / 2 - (box.left + box.width / 2) + x / ratio,
-      innerHeight / 2 - (box.top + box.height / 2) + y / ratio, innerWidth, innerHeight);
+    this.camera.setViewOffset(clientWidth, clientHeight, x / ratio, y / ratio, clientWidth, clientHeight);
   }
 
   private resize() {
-    if (!this.stage.clientWidth || !this.stage.clientHeight) return;
+    const { clientWidth, clientHeight } = this.stage;
+    if (!clientWidth || !clientHeight) return;
     const ratio = Math.min(devicePixelRatio, 2);
     this.renderer.setPixelRatio(ratio);
-    this.renderer.setSize(innerWidth, innerHeight, false);
-    this.pipeline.setSize(innerWidth, innerHeight, ratio);
-    this.camera.aspect = innerWidth / innerHeight;
-    this.camera.fov = this.fov().window;
+    this.renderer.setSize(clientWidth, clientHeight, false);
+    this.pipeline.setSize(clientWidth, clientHeight, ratio);
+    this.camera.aspect = clientWidth / clientHeight;
+    this.camera.fov = MathUtils.radToDeg(this.fov());
     this.aimCanvas(0, 0);
     this.dirty = true;
     this.settled = false;
@@ -399,8 +404,9 @@ export class Viewer {
   private listenToPointer(canvas: HTMLCanvasElement) {
     const raycaster = new Raycaster();
     const aim = (event: MouseEvent) => {
-      raycaster.setFromCamera(new Vector2(
-        (event.clientX / innerWidth) * 2 - 1, 1 - (event.clientY / innerHeight) * 2), this.camera);
+      const box = canvas.getBoundingClientRect();
+      raycaster.setFromCamera(new Vector2((event.clientX - box.left) / box.width * 2 - 1,
+        1 - (event.clientY - box.top) / box.height * 2), this.camera);
       return raycaster;
     };
     const hover = (photo: Photo | null, event: PointerEvent) => {
@@ -414,7 +420,7 @@ export class Viewer {
     canvas.addEventListener('pointerdown', (e) => { [downX, downY] = [e.clientX, e.clientY]; });
     canvas.addEventListener('click', (e) => {
       if (!this.measuring || Math.hypot(e.clientX - downX, e.clientY - downY) > 4) return;
-      const metresPerPixel = 2 * Math.tan(MathUtils.degToRad(this.camera.fov) / 2) / innerHeight;
+      const metresPerPixel = 2 * Math.tan(MathUtils.degToRad(this.camera.fov) / 2) / canvas.clientHeight;
       const point = pointUnder(aim(e).ray, this.cloud.positions, metresPerPixel * CLICK_PIXELS);
       if (point) this.events.onPoint(point);
     });

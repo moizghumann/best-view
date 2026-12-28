@@ -7,6 +7,8 @@ const MAX_ANGLE = 60;   // degrees
 /** Added to the score of a photo that something stands in front of. The lattice is see-through, so it can still win. */
 const HIDDEN = 1;
 const FRAME = 0.9;      // the target must be inside 90% of the frame
+/** How fast `rate` falls as a score gets worse. */
+const FALL = 0.75;
 const DEG = 180 / Math.PI;
 
 export interface View {
@@ -73,6 +75,16 @@ export function pickBest(
   if (current && current !== best
     && bestCost > costOf(current) - SWITCH_MARGIN) return current;
   return best;
+}
+
+/** How each photo compares with the best one: 1 for the best itself, 0 when a photo cannot be used. */
+export function rate(photos: Photo[], view: View, target: Vector3, hides: Hides = NOTHING_HIDES): number[] {
+  const scores = photos.map((photo) => {
+    const score = scorePhoto(photo, view, target);
+    return score < Infinity && hides(photo, target) ? score + HIDDEN : score;
+  });
+  const best = Math.min(...scores);
+  return scores.map((score) => (score < Infinity ? Math.exp((best - score) * FALL) : 0));
 }
 
 /**

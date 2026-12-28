@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { Quaternion, Vector3 } from 'three';
 import { madeUpPoses } from '../fixtures/madeUpTower.ts';
 import { parsePoses, type Photo } from '../src/data/poses.ts';
-import { measure, otherAngles, pickBest, scorePhoto } from '../src/match/picker.ts';
+import { measure, otherAngles, pickBest, rate, scorePhoto } from '../src/match/picker.ts';
 import { findTarget } from '../src/match/target.ts';
 import { solidOf, standInClouds } from '../src/scene/cloud.ts';
 
@@ -35,6 +35,22 @@ test('a photo facing away is never chosen, even when it is the closest', () => {
   expect(scorePhoto(away, view, target)).toBe(Infinity);
   expect(pickBest([away, facing], view, target)).toBe(facing);
   expect(pickBest([away], view, target)).toBeNull();
+});
+
+test('rates the best photo 1, worse ones lower, and ones that miss the target 0', () => {
+  const target = new Vector3(0, 10, 0);
+  const view = { position: new Vector3(0, 10, 20), vfov: 0.81 };
+  const same = photo('same', view.position, target);
+  const aside = photo('aside', new Vector3(9, 10, 18), target);
+  const away = photo('away', view.position, new Vector3(0, 10, 60));
+  const [best, worse, none] = rate([same, aside, away], view, target);
+  expect(best).toBe(1);
+  expect(worse).toBeGreaterThan(0);
+  expect(worse).toBeLessThan(1);
+  expect(none).toBe(0);
+  expect(rate([away], view, target)).toEqual([0]);
+  // With something in front of the best photo, the other comes closer to it.
+  expect(rate([same, aside], view, target, (p) => p === same)[1]).toBeGreaterThan(worse!);
 });
 
 describe('switching', () => {
