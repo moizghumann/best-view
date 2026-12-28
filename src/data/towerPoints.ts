@@ -23,12 +23,36 @@ export function groundAndTop({ xyz }: Points, [cx, cz]: [number, number]): { gro
 }
 
 /** Copies the chosen points, by number. */
-function pick({ xyz, rgb }: Points, chosen: number[]): Points {
+export function pick({ xyz, rgb }: Points, chosen: number[]): Points {
   const out: Points = { xyz: new Float32Array(chosen.length * 3), rgb: new Uint8Array(chosen.length * 3) };
-  chosen.forEach((from, to) => {
-    out.xyz.set(xyz.subarray(from * 3, from * 3 + 3), to * 3);
-    out.rgb.set(rgb.subarray(from * 3, from * 3 + 3), to * 3);
-  });
+  for (let to = 0; to < chosen.length; to++) {
+    for (let axis = 0; axis < 3; axis++) {
+      out.xyz[to * 3 + axis] = xyz[chosen[to]! * 3 + axis]!;
+      out.rgb[to * 3 + axis] = rgb[chosen[to]! * 3 + axis]!;
+    }
+  }
+  return out;
+}
+
+/** The points at least `from` and less than `to` metres from the centre line. */
+export function ring(cloud: Points, [cx, cz]: [number, number], from: number, to: number): Points {
+  const chosen: number[] = [];
+  for (let i = 0; i < cloud.xyz.length / 3; i++) {
+    const away = Math.hypot(cloud.xyz[i * 3]! - cx, cloud.xyz[i * 3 + 2]! - cz);
+    if (away >= from && away < to) chosen.push(i);
+  }
+  return pick(cloud, chosen);
+}
+
+export function join(clouds: Points[]): Points {
+  const total = clouds.reduce((sum, { xyz }) => sum + xyz.length, 0);
+  const out: Points = { xyz: new Float32Array(total), rgb: new Uint8Array(total) };
+  let at = 0;
+  for (const { xyz, rgb } of clouds) {
+    out.xyz.set(xyz, at);
+    out.rgb.set(rgb, at);
+    at += xyz.length;
+  }
   return out;
 }
 
@@ -44,19 +68,17 @@ function sample(chosen: number[], limit: number): number[] {
 }
 
 /**
- * Splits a cloud, already level with the ground, into the tower and everything else within
- * `reach` metres, each in random order. The tower keeps up to `limits.tower` points and the rest `limits.surroundings`.
+ * Splits a cloud, already level with the ground, into the tower and everything around it, each in
+ * random order. The tower keeps up to `limits.tower` points and the rest `limits.surroundings`.
  */
 export function splitCloud(
-  cloud: Points, [cx, cz]: [number, number], reach: number,
-  limits: { tower: number; surroundings: number },
+  cloud: Points, [cx, cz]: [number, number], limits: { tower: number; surroundings: number },
 ): { tower: Points; surroundings: Points } {
   const tower: number[] = [];
   const surroundings: number[] = [];
   for (let i = 0; i < cloud.xyz.length / 3; i++) {
     const away = Math.hypot(cloud.xyz[i * 3]! - cx, cloud.xyz[i * 3 + 2]! - cz);
-    if (away < TOWER_REACH && cloud.xyz[i * 3 + 1]! > TOWER_FOOT) tower.push(i);
-    else if (away < reach) surroundings.push(i);
+    (away < TOWER_REACH && cloud.xyz[i * 3 + 1]! > TOWER_FOOT ? tower : surroundings).push(i);
   }
   return {
     tower: pick(cloud, sample(tower, limits.tower)),

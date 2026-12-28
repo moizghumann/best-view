@@ -38,3 +38,5 @@ docker run --name "best-view-odm-$project" -v "$PWD/data/odm":/datasets opendron
   --project-path /datasets "$project" \
   --gltf --use-3dmesh --skip-orthophoto --skip-report --feature-quality high \
   --boundary /datasets/boundary.geojson "$@"
+
+scripts/surroundings.sh "$project"

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Points } from '../src/data/ply.ts';
-import { groundAndTop, splitCloud } from '../src/data/towerPoints.ts';
+import { groundAndTop, join, ring, splitCloud } from '../src/data/towerPoints.ts';
 
 /** A 40 m mast at (5, 5) on flat ground at height 100, with a stray point far above and below. */
 function scene(): Points {
@@ -16,17 +16,25 @@ test('strays do not move the ground or the top', () => {
   expect(top).toBeCloseTo(140, 0);
 });
 
-test('the tower and the ground around it are separated, within reach and within the limits', () => {
+test('the tower and the ground around it are separated, within the limits', () => {
   const cloud = scene();
   for (let i = 1; i < cloud.xyz.length; i += 3) cloud.xyz[i]! -= 100;
-  const { tower, surroundings } = splitCloud(cloud, [5, 5], 20, { tower: 1000, surroundings: 1e6 });
+  const { tower, surroundings } = splitCloud(cloud, [5, 5], { tower: 1000, surroundings: 1e6 });
   expect(tower.xyz).toHaveLength(3000);
   const heights = Array.from({ length: 1000 }, (_, i) => tower.xyz[i * 3 + 1]!);
   expect(Math.min(...heights)).toBeGreaterThan(2);
   const early = heights.slice(0, 200);                     // any first part samples the whole mast
   expect(early.reduce((a, b) => a + b) / 200).toBeCloseTo(21, -1);
-  const farthest = Math.max(...Array.from({ length: surroundings.xyz.length / 3 }, (_, i) =>
-    Math.hypot(surroundings.xyz[i * 3]! - 5, surroundings.xyz[i * 3 + 2]! - 5)));
-  expect(farthest).toBeGreaterThan(19);
-  expect(farthest).toBeLessThan(20);
+  const all = splitCloud(cloud, [5, 5], { tower: 1e6, surroundings: 1e6 });
+  expect(all.tower.xyz.length + all.surroundings.xyz.length).toBe(cloud.xyz.length);
+  expect(all.surroundings.xyz).toHaveLength(surroundings.xyz.length);
+});
+
+test('rings of two clouds join without a gap or an overlap', () => {
+  const cloud = scene();
+  const [inner, outer] = [ring(cloud, [5, 5], 0, 20), ring(cloud, [5, 5], 20, 1000)];
+  expect(join([inner, outer]).xyz).toHaveLength(cloud.xyz.length);
+  for (let i = 0; i < outer.xyz.length; i += 3) {
+    expect(Math.hypot(outer.xyz[i]! - 5, outer.xyz[i + 2]! - 5)).toBeGreaterThanOrEqual(20);
+  }
 });

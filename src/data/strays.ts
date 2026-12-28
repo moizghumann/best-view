@@ -1,4 +1,5 @@
 import type { Points } from './ply.ts';
+import { pick } from './towerPoints.ts';
 
 /** How to look for strays among the points within `reach` metres of the tower. */
 interface Pass {
@@ -72,16 +73,7 @@ function pass(
 export function removeStrays(cloud: Points, center: [number, number]): Points {
   const keep = new Uint8Array(cloud.xyz.length / 3).fill(1);
   for (const each of PASSES) pass(cloud, keep, center, each);
-  const count = keep.reduce((sum, v) => sum + v, 0);
-  const out: Points = { xyz: new Float32Array(count * 3), rgb: new Uint8Array(count * 3) };
-  let to = 0;
-  keep.forEach((kept, i) => {
-    if (!kept) return;
-    for (let axis = 0; axis < 3; axis++) {
-      out.xyz[to * 3 + axis] = cloud.xyz[i * 3 + axis]!;
-      out.rgb[to * 3 + axis] = cloud.rgb[i * 3 + axis]!;
-    }
-    to++;
-  });
-  return out;
+  const chosen: number[] = [];
+  keep.forEach((kept, i) => { if (kept) chosen.push(i); });
+  return pick(cloud, chosen);
 }
