@@ -12,17 +12,18 @@ function play(frame: number, each: (opening: Opening) => void = () => {}) {
   return { opening, time };
 }
 
-test('the tower and the land only ever grow, and everything is there after three seconds', () => {
-  let [risen, spread] = [0, 0];
+test('the tower and the land only grow, the view only comes closer, and all is there within five seconds', () => {
+  let [risen, spread, closed] = [0, 0, 0];
   const { opening, time } = play(1 / 60, (now) => {
     expect(now.risen).toBeGreaterThanOrEqual(risen);
     expect(now.spread).toBeGreaterThanOrEqual(spread);
-    [risen, spread] = [now.risen, now.spread];
+    expect(now.closed).toBeGreaterThanOrEqual(closed);
+    [risen, spread, closed] = [now.risen, now.spread, now.closed];
   });
-  expect(time).toBeLessThan(3);
-  expect([opening.risen, opening.spread]).toEqual([EVERYTHING, EVERYTHING]);
+  expect(time).toBeLessThan(5);
+  expect([opening.risen, opening.spread, opening.closed]).toEqual([EVERYTHING, EVERYTHING, 1]);
 });
 
 test('a computer that draws two frames a second is not kept waiting', () => {
-  expect(play(0.5).time).toBeLessThan(7);
+  expect(play(0.5).time).toBeLessThan(9);
 });

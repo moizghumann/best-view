@@ -4,8 +4,9 @@ Open it at [tower.moiz.fyi](https://tower.moiz.fyi), or [run it yourself](../REA
 
 ## The opening
 
-A line along the top fills up while the tower loads. Then the tower builds itself out of points, the land fills in
-around it, and it settles into the 3D model. You can turn and zoom from the start. With reduced motion turned on in
+A line along the top fills up while the tower loads. Then the view closes in from far away while the tower
+builds itself out of points, the land fills in around it, and it settles into the 3D model. Drag or scroll to take
+over at any time. With reduced motion turned on in
 the system settings, everything is there at once.
 
 ## Moving around

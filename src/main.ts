@@ -382,7 +382,7 @@ function start(tower: Tower) {
         fact.append(bold, name);
         return fact;
       }));
-      const [view, target] = viewer.now;
+      const [view, target] = viewer.first;
       seen = { view, target };
       refresh();
     },

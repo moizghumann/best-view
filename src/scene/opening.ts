@@ -1,18 +1,18 @@
 import { MathUtils } from 'three';
 
 /** Seconds since everything was ready: the tower builds itself, and the land follows from its foot. */
-const RISES = [0, 1.7] as const;
-const SPREADS = [0.8, 2.8] as const;
+const RISES = [0, 2.4] as const;
+const SPREADS = [1.1, 4] as const;
 /** When the points start to turn into the 3D model, and when all is done. */
-export const TURNS = 1.6;
-const ENDS = 2.8;
+export const TURNS = 2.4;
+const ENDS = 4.6;
 /** Further than anything reaches. */
 export const EVERYTHING = 1e6;
 /** The most a slow frame moves it on, so that a hitch never skips a part, and the longest it may take. */
 const LONGEST_STEP = 0.1;
-const PATIENCE = 6;
+const PATIENCE = 8;
 
-/** The first seconds: the tower builds itself out of points, in front of a view that stands still. */
+/** The first seconds: the tower builds itself out of points while the view closes in from far away. */
 export class Opening {
   /** Seconds since everything was ready. */
   at = 0;
@@ -37,6 +37,11 @@ export class Opening {
   get spread() {
     if (this.done) return EVERYTHING;
     return MathUtils.smoothstep(this.at, ...SPREADS) * this.farthest * 1.5;
+  }
+
+  /** How much of the way in the view has come, from 0 to 1: off quickly, and a long glide in. */
+  get closed() {
+    return MathUtils.smootherstep(1 - (1 - Math.min(this.at / ENDS, 1)) ** 1.25, 0, 1);
   }
 
   /** Moves on by a number of seconds. */

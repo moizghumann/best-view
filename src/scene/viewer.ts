@@ -105,6 +105,10 @@ export class Viewer {
   /** The first seconds, until they are over. */
   private opening: Opening | null;
   private appearing = false;
+  /** The view's way in during the opening, until it is there or the person takes over. */
+  private arrival: ((now: number) => void) | null = null;
+  /** Where the opening leaves the view. */
+  private readonly end = new PerspectiveCamera();
   private enteredAt = 0;
   private frames = 0;
   private dirty = true;
@@ -179,8 +183,8 @@ export class Viewer {
     this.enteredAt = performance.now();
   }
 
-  /** The view now, and what it looks at. */
-  get now() { return this.seen(); }
+  /** The view that the opening ends with, and what it looks at. */
+  get first() { return this.seen(this.end); }
 
   /** What of the tower a view shows. */
   readonly spots = (view: View) => spotsIn(view, this.cells, this.tower.center);
@@ -339,14 +343,27 @@ export class Viewer {
     };
   }
 
-  /** Puts the view where it starts: the whole tower fills the stage. */
+  /** Puts the view high and far away. From there it swings in to where the whole tower fills the stage. */
   private place() {
     const { camera, tower: { center, height } } = this;
     const aim = center.clone().setY(height * 0.5);
     const away = height / 2 / Math.tan(this.fov() / 2) * 1.3;
-    camera.position.copy(aim).add(new Vector3(0.62, 0.45, 1).setLength(away));
+    this.end.position.copy(aim).add(new Vector3(0.62, 0.45, 1).setLength(away));
+    this.end.lookAt(aim);
+    const from = calm() ? this.end.position : center.clone().add(new Vector3(-height * 0.75, height * 0.9, height * 2.8));
+    camera.position.copy(from);
     camera.lookAt(aim);
     this.rig.adopt();
+    const { opening } = this;
+    if (calm() || !opening) return;
+    const path = flightPath(from, this.end.position, center);
+    this.flight = this.arrival = () => {
+      camera.position.copy(path(opening.closed));
+      camera.lookAt(aim);
+      if (!opening.done) return;
+      this.flight = this.arrival = null;
+      this.rig.adopt();
+    };
   }
 
   /** One frame of the opening. It starts once nothing is left to get ready. */
@@ -416,7 +433,9 @@ export class Viewer {
       this.movedAt = now;
       this.settled = false;
     }
-    if (moved > 0 && this.appearing) this.events.onMove(...this.seen());
+    // On its way in, the view does not go through the photos it passes.
+    const arriving = this.arrival !== null && this.flight === this.arrival;
+    if (moved > 0 && this.appearing && !arriving) this.events.onMove(...this.seen());
     if (!this.settled && now - this.movedAt > SETTLE_MS) {
       this.settled = true;
       const [view, target] = this.seen();
