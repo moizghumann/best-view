@@ -18,13 +18,14 @@ export class Material {
   /** Where the switch is gliding to, or null while it rests or is held. */
   private goal: number | null = null;
 
-  constructor(stops: string[], onChange: (value: number) => void) {
+  /** Each choice is a name and the icon that goes with it. */
+  constructor(stops: [name: string, icon: string][], onChange: (value: number) => void) {
     this.onChange = onChange;
-    this.buttons = stops.map((name, i) => {
+    this.buttons = stops.map(([name, icon], i) => {
       const button = document.createElement('button');
       button.type = 'button';
       button.role = 'radio';
-      button.textContent = name;
+      button.innerHTML = `<svg class="icon"><use href="#icon-${icon}" /></svg><span>${name}</span>`;
       button.addEventListener('click', (event) => { if (!event.detail) this.choose(i); });   // from the keyboard
       return button;
     });

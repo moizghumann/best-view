@@ -38,19 +38,23 @@ The app reads only `poses.json` or `poses-odm.json` in `public/tower`, and the f
 The format is `PosesFile` in `src/data/poses.ts`. To serve them from somewhere else, set `VITE_TOWER_URL`.
 
 In the viewer, the matching photo works as a lamp: what it shows keeps its colours in 3D and the rest
-is grey. Double-click anything to look closer. The controls are in the box at the top right of the scene:
+is grey. Double-click anything to look closer. The bar at the top right of the scene has three groups,
+and whatever is on is lit:
 
 - how the tower is drawn: points, 3D model, or the photo laid over it. Drag the switch to see in between
-- photo light, flight paths and measuring
-- a bar for every photo, taller the better it matches the view. Point at one to preview it, drag along
-  them to fly with the drone, or press play
+- what to add: the spotlight, the flight paths, and measuring between two points
+- the 3D model, to download as an OBJ file
+
+Along the bottom is a line for every photo, taller the better it matches the view. Point at one to
+preview it, drag along them to fly with the drone, or press play.
 
 Drag to turn around the tower, scroll to zoom towards the part of it under the pointer, and drag with
 shift to move up and down it.
 
 Keys: F flies to the photo, left and right open the photos taken before and after it, space plays the
-flights, L turns the photo light on and off, M measures between two clicks, and Escape stops playing,
-stops measuring, or goes back to the best match. 1, 2 and 3 pick points, model or photo.
+flights, L turns the spotlight on and off, P shows the flight paths, M measures between two clicks, and
+Escape stops playing, stops measuring, or goes back to the best match. 1, 2 and 3 pick points, model or
+photo.
 
 While developing, `?data=/another-folder` reads a different tower from `public`, and
 `?tower=stand-in` shows the stand-in.

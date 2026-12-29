@@ -13,7 +13,12 @@
     <!-- One set of icons: 14 pixels, hairline strokes. -->
     <svg hidden>
       <symbol id="icon-mark" viewBox="0 0 14 14"><circle cx="7" cy="7" r="5.5" /><circle cx="7" cy="7" r="1.6" class="full" /></symbol>
-      <symbol id="icon-plus" viewBox="0 0 14 14"><path d="M7 2v10M2 7h10" /></symbol>
+      <symbol id="icon-points" viewBox="0 0 14 14"><g class="full"><circle cx="7" cy="2" r="1.1" /><circle cx="4.8" cy="5.4" r="1.1" /><circle cx="9.2" cy="5.4" r="1.1" /><circle cx="3.4" cy="8.8" r="1.1" /><circle cx="7" cy="8.8" r="1.1" /><circle cx="10.6" cy="8.8" r="1.1" /><circle cx="2" cy="12.2" r="1.1" /><circle cx="12" cy="12.2" r="1.1" /></g></symbol>
+      <symbol id="icon-model" viewBox="0 0 14 14"><path d="M7 1.5l4.8 2.7v5.6L7 12.5 2.2 9.8V4.2zM2.2 4.2L7 7l4.8-2.8M7 7v5.5" /></symbol>
+      <symbol id="icon-photo" viewBox="0 0 14 14"><rect x="1.5" y="2.5" width="11" height="9" rx="1.2" /><path d="M1.8 9.8l3-3 2.6 2.6 1.6-1.6 3.2 3.2" /><circle cx="9.4" cy="5.2" r="0.9" class="full" /></symbol>
+      <symbol id="icon-lamp" viewBox="0 0 14 14"><circle cx="7" cy="2.2" r="1.3" class="full" /><path d="M5.7 4.6L3 10.4M8.3 4.6L11 10.4" /><ellipse cx="7" cy="11" rx="4.3" ry="1.6" /></symbol>
+      <symbol id="icon-path" viewBox="0 0 14 14"><circle cx="2.8" cy="11.4" r="1.3" /><circle cx="11.2" cy="2.6" r="1.3" /><path d="M4.1 11.4h5a2.2 2.2 0 0 0 0-4.4H4.9a2.2 2.2 0 0 1 0-4.4h5" /></symbol>
+      <symbol id="icon-measure" viewBox="0 0 14 14"><path d="M1.6 9.7l8.1-8.1 2.7 2.7-8.1 8.1zM4 7.3l1.4 1.4M6.3 5l1.4 1.4" /></symbol>
       <symbol id="icon-go" viewBox="0 0 14 14"><path d="M3.5 10.5l7-7M5 3.5h5.5V9" /></symbol>
       <symbol id="icon-save" viewBox="0 0 14 14"><path d="M7 2v7M4 6.2L7 9.2l3-3M2.5 12h9" /></symbol>
       <symbol id="icon-play" viewBox="0 0 14 14"><path d="M4 2.5v9l7.5-4.5z" class="full" /></symbol>
@@ -65,10 +70,12 @@
 
     <section id="view" aria-label="What to draw">
       <div id="material" role="radiogroup" aria-label="Draw the tower as"><i></i></div>
-      <label><input type="checkbox" id="lamp" checked />Photo light<svg class="icon"><use href="#icon-plus" /></svg></label>
-      <label><input type="checkbox" id="flights" />Flight paths<svg class="icon"><use href="#icon-plus" /></svg></label>
-      <label><input type="checkbox" id="measure" />Measure<svg class="icon"><use href="#icon-plus" /></svg></label>
-      <a id="download" hidden download>Download OBJ<svg class="icon"><use href="#icon-save" /></svg></a>
+      <hr />
+      <label><input type="checkbox" id="lamp" checked /><svg class="icon"><use href="#icon-lamp" /></svg><span>Spotlight</span><span class="tip">Colour only what the photo shows<kbd>L</kbd></span></label>
+      <label><input type="checkbox" id="flights" /><svg class="icon"><use href="#icon-path" /></svg><span>Flight paths</span><span class="tip">Show where the drone flew<kbd>P</kbd></span></label>
+      <label><input type="checkbox" id="measure" /><svg class="icon"><use href="#icon-measure" /></svg><span>Measure</span><span class="tip">Click two points to measure<kbd>M</kbd></span></label>
+      <hr />
+      <a id="download" hidden download aria-label="Download the 3D model as OBJ"><svg class="icon"><use href="#icon-save" /></svg><span>OBJ</span><span class="tip">Download the 3D model</span></a>
     </section>
 
     <footer id="console" aria-label="Every photo, in the order it was taken">

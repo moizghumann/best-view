@@ -166,7 +166,10 @@ function start(tower: Tower, clouds: Clouds) {
     },
     onGrab: () => lift(),
     onOpen: open,
-    onPoint(point) { ruler.add(point); },
+    onPoint(point) {
+      ruler.add(point);
+      document.body.classList.add('measured');
+    },
     onHover(photo, x, y) {
       const hint = element<HTMLElement>('#hint');
       hint.hidden = !photo;
@@ -225,7 +228,8 @@ function start(tower: Tower, clouds: Clouds) {
       ?? photos.reduce((a, b) => (far(b) < far(a) ? b : a));
   };
 
-  const material = new Material(mesh ? ['Points', '3D model', 'Photo'] : ['Points', 'Photo'], (value) => {
+  const solid: [string, string][] = mesh ? [['3D model', 'model']] : [];
+  const material = new Material([['Points', 'points'], ...solid, ['Photo', 'photo']], (value) => {
     if (mesh) void viewer.setModel(mesh, Math.min(value / 0.5, 1));
     if (value > material.last) {
       if (!laid && !material.leaving) {
@@ -303,6 +307,7 @@ function start(tower: Tower, clouds: Clouds) {
   ruled.addEventListener('change', () => {
     viewer.measuring = ruled.checked;
     document.body.classList.toggle('measuring', ruled.checked);
+    document.body.classList.remove('measured');
     ruler.clear();
     joinRings();
   });
@@ -335,6 +340,7 @@ function start(tower: Tower, clouds: Clouds) {
     f: () => material.choose(-1),
     l: () => lamp.click(),
     m: () => ruled.click(),
+    p: () => flights.click(),
     1: () => material.choose(0),
     2: () => material.choose(mesh ? 1 : -1),
     3: () => material.choose(-1),
