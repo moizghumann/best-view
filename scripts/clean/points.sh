@@ -30,6 +30,7 @@ fi
   steps=steps/clean
   python3 $steps/polish.py "$points"
   python3 $steps/paint.py places "$points"
+  python3 $steps/film.py "$points"
   jobs=
   for part in 0 1 2 3 4 5 6; do python3 $steps/paint.py colour $part 7 & jobs="$jobs $!"; done
   for job in $jobs; do wait $job; done

@@ -1,6 +1,7 @@
 """export.py folder: the clean model as clean.glb and clean-obj.zip, one mesh for each material, with normals"""
-import sys; import numpy as np, json, struct, zipfile, io, tower, ladders, antennas
-OUT=sys.argv[1]; DOWN=.04846                      # the viewer's floor is this much lower than the model's
+import sys; from where import FITTED; import numpy as np, json, struct, zipfile, io, tower, ladders, antennas
+OUT=sys.argv[1]; _p=json.load(open(OUT+'/poses-odm.json'))['photos']; _u=json.load(open(FITTED+'photos.json'))
+DOWN=float(np.median([_u[q['id'][4:]]['C'][1]-q['position'][1] for q in _p if q['id'][4:] in _u])); print('the floor is',round(DOWN,4),'m lower than the model\'s')
 KIND=dict(tube='steel',brace='steel',rod='galvanised',rail='galvanised',mount='galvanised',cable='cable',panel='panel',radio='radio',plate='plate',bolt='plate',seam='plate')
 COLOUR=dict(steel=(.56,.58,.59),galvanised=(.68,.70,.71),cable=(.03,.03,.035),panel=(.82,.83,.82),radio=(.78,.79,.78),plate=(.45,.47,.48))
 ps=tower.frame_parts()+ladders.ladder_parts()+antennas.antenna_parts()[0]; print(len(ps),'parts',sorted({p[3] for p in ps}))

@@ -12,9 +12,8 @@ Everything here runs in `data/odm`. Python needs numpy, OpenCV and, for `roll.py
     python3 ../../scripts/clean/export.py ../../public/tower    # clean.glb and clean-obj.zip
     cd ../.. && npm run pack
 
-The viewer's floor moves a little whenever the points are exported again. `DOWN` in `export.py` is how
-much lower it is than the model's: compare a photo's height in `poses-odm.json` with its height in
-`fitted/photos.json`.
+The viewer's floor moves by some millimetres whenever the points are exported again, so draw the model
+again after that. It finds the right height from the photos in `poses-odm.json`.
 
 ## Where the shapes come from
 
@@ -41,8 +40,10 @@ close flights, so the tower was bent by up to 15 cm in those photos.
 
     scripts/clean/points.sh true      # about 45 minutes: measured points, then laid on the model
     node --max-old-space-size=16000 scripts/odm-to-poses.ts true tower-view tower
+    (cd data/odm && python3 ../../scripts/clean/export.py ../../public/tower)
     npm run pack
 
-`polish.py` takes out ghost copies near the model. `paint.py` puts evenly spaced points on the fitted
+`polish.py` takes out ghost copies near the model, and `film.py` what the photos saw between the antenna
+mounts that is not there. `paint.py` puts evenly spaced points on the fitted
 parts, in the colours of the photos that see them best, in place of the measured ones there. All other
 points stay as measured. The measured cloud, before any of this, is `data/odm/true/tower-1/points.ply`.
