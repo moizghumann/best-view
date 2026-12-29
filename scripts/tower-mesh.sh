@@ -11,7 +11,7 @@ project=${1:-tower}
 points=${2:-opensfm/undistorted/openmvs}
 mkdir -p "data/odm/$project/tower-mesh/textured"
 # Pixels between points. The finer clouds have too many for the memory otherwise.
-case $points in tower-1) apart=1.8 ;; tower-0) apart=2.5 ;; *) apart=1 ;; esac
+case $points in tower-1) apart=2 ;; tower-0) apart=2.5 ;; *) apart=1 ;; esac
 
 docker run --rm -i -v "$PWD/data/odm":/datasets --entrypoint python3 opendronemap/odm \
   - "/datasets/$project" "$points" < scripts/visible_points.py

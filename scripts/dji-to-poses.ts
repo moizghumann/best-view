@@ -17,6 +17,7 @@ const FLIGHTS = [
   { flight: 2, first: 850, last: 929 },
   { flight: 5, first: 27, last: 106 },
   { flight: 7, first: 187, last: 266 },
+  { flight: 9, first: 347, last: 406 },
   { flight: 10, first: 407, last: 502 },
 ];
 const ORBITS = [2, 5, 7];

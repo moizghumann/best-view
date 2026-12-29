@@ -15,8 +15,8 @@ printf 'Optimize = 5\nMin Views Filter = 1\n' > "$work/Densify.ini"
 
 # The coarser cloud, if there is one, shows closely where to look.
 finer=
-if [ "$level" = 0 ] && [ -e "data/odm/$project/tower-1/scene_dense_dense_filtered.ply" ]; then
-  finer=/datasets/$project/tower-1/scene_dense_dense_filtered.ply
+if [ "$level" = 0 ] && [ -e "data/odm/$project/tower-1/points.ply" ]; then
+  finer=/datasets/$project/tower-1/points.ply
 fi
 # shellcheck disable=SC2086  # left out when empty
 docker run --rm -i -v "$PWD/data/odm":/datasets --entrypoint python3 opendronemap/odm \
@@ -32,6 +32,8 @@ docker run --name "best-view-odm-$project-points" -v "$PWD/data/odm":/datasets \
     cd "$1/opensfm/undistorted/openmvs"
     $densify "$scene" -o "$out/scene_dense.mvs" -w "$out/depthmaps" --dense-config-file "$out/Densify.ini" \
       --ignore-mask-label 0 --resolution-level "$2" --max-resolution 2736 \
-      --min-resolution 640 --sub-resolution-levels 2 --number-views-fuse 2 --archive-type 3
-    $densify -i "$out/scene_dense.mvs" -w "$out" --filter-point-cloud -20' \
+      --min-resolution 640 --sub-resolution-levels 2 --number-views-fuse 2 --archive-type 3' \
   sh "/datasets/$project" "$level"
+
+docker run --rm -i -v "$PWD/data/odm":/datasets --entrypoint python3 opendronemap/odm \
+  - "/datasets/$project/tower-$level" < scripts/clear_points.py

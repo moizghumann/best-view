@@ -62,7 +62,7 @@ const [other] = JSON.parse(
   await readFile(`${aroundFolder}opensfm/reconstruction.json`, 'utf8')) as Reconstruction[];
 const move = around === project ? undefined : alignment(readShots(other!), shots);
 const rings = [ring(await readCloud(nearFile, move), center, points ? TOWER : 0, NEAR)];
-if (points) rings.push(ring(await readCloud(`${odm}${points}/${CLOUD}`), center, 0, TOWER));
+if (points) rings.push(ring(await readCloud(`${odm}${points}/points.ply`), center, 0, TOWER));
 if (existsSync(farFile)) rings.push(ring(await readCloud(farFile, move), center, NEAR, FAR));
 const cloud = join(rings);
 // Heights are above sea level until the ground is known.

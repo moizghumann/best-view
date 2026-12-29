@@ -8,6 +8,7 @@ Usage: visible_points.py <project folder> <folder in it with the points>
 Writes tower-mesh/cloud.mvs, and tower-mesh/middle.txt with where the tower stands.
 """
 import glob
+import os
 import struct
 import sys
 
@@ -49,7 +50,9 @@ def read_depths(path):
         np.frombuffer(raw, '<f4', across * down, at).reshape(down, across)
 
 
-points = read_cloud(f'{source}/scene_dense_dense_filtered.ply')
+# The first is from scripts/tower-points.sh, the other from OpenDroneMap itself.
+file = next(path for path in (f'{source}/points.ply', f'{source}/scene_dense_dense_filtered.ply') if os.path.exists(path))
+points = read_cloud(file)
 # The tower is the one thing near the middle of the flights that is taller than the trees.
 cameras = np.mean([read_depths(path)[3] for path in glob.glob(f'{source}/depthmaps/*.dmap')], 0)
 around = points[np.hypot(*(points[:, :2] - cameras[:2]).T) < 40]

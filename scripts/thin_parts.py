@@ -6,6 +6,7 @@ Runs inside the OpenDroneMap image: see scripts/tower-mesh.sh.
 Usage: thin_parts.py <project folder> <folder in it with the points>
 Reads tower-mesh/mesh.ply and writes tower-mesh/whole.ply.
 """
+import os
 import sys
 
 import cv2
@@ -143,7 +144,9 @@ def add(cloud, mesh, faces, east, north):
 
 if __name__ == '__main__':
     project, source = sys.argv[1:]
-    cloud, _ = read_ply(f'{project}/{source}/scene_dense_dense_filtered.ply')
+    cloud, _ = read_ply(next(
+        path for path in (f'{project}/{source}/points.ply', f'{project}/{source}/scene_dense_dense_filtered.ply')
+        if os.path.exists(path)))
     mesh, faces = read_ply(f'{project}/tower-mesh/mesh.ply')
     vertices, faces = add(cloud, mesh, faces, *np.loadtxt(f'{project}/tower-mesh/middle.txt'))
     with open(f'{project}/tower-mesh/whole.ply', 'wb') as out:
