@@ -7,7 +7,8 @@ import { measure, otherAngles, pickBest, rate, type Hides, type View } from './m
 import { describe, side } from './match/words.ts';
 import { Material } from './material.ts';
 import { Panel, type Other } from './panel.ts';
-import { loadClouds, standInClouds, type Clouds } from './scene/cloud.ts';
+import type { Scan } from './data/scan.ts';
+import { loadScan } from './scene/loadScan.ts';
 import { Ruler } from './ruler.ts';
 import { Viewer } from './scene/viewer.ts';
 import { scramble } from './scramble.ts';
@@ -33,14 +34,17 @@ async function readTower(name: string): Promise<Tower | null> {
   const tower = parsePoses(await response.json());
   for (const photo of tower.photos) {
     photo.full = towerFileUrl(BASE, photo.full);
+    photo.mid = towerFileUrl(BASE, photo.mid);
     photo.thumb = towerFileUrl(BASE, photo.thumb);
     if (photo.original) photo.original = towerFileUrl(BASE, photo.original);
   }
   if (tower.model) {
     tower.model.tower = towerFileUrl(BASE, tower.model.tower);
     tower.model.surroundings = towerFileUrl(BASE, tower.model.surroundings);
-    if (tower.model.mesh) tower.model.mesh = towerFileUrl(BASE, tower.model.mesh);
+    if (tower.model.pack) tower.model.pack = towerFileUrl(BASE, tower.model.pack);
+    if (tower.model.mesh) tower.model.mesh = towerFileUrl(BASE, tower.model.light ?? tower.model.mesh);
   }
+  if (tower.sheet) tower.sheet.file = towerFileUrl(BASE, tower.sheet.file);
   return tower;
 }
 
@@ -51,15 +55,15 @@ async function load() {
   if (!tower) {
     throw new Error(`There is no tower data at ${BASE}. Run "npm run placeholder" to make some.`);
   }
-  start(tower, tower.model ? await loadClouds(tower.model, (share) => {
+  start(tower, await loadScan(tower, (share) => {
     panel.say(`Loading the tower, ${Math.round(share * 100)}%`);
     document.body.style.setProperty('--loaded', String(share));
-  }) : standInClouds(tower.center, tower.height));
+  }));
 }
 
 const panel = new Panel();
 
-function start(tower: Tower, clouds: Clouds) {
+function start(tower: Tower, scan: Scan) {
   document.body.classList.remove('loading');
   const { photos, center } = tower;
   const mesh = tower.model?.mesh;
@@ -144,7 +148,7 @@ function start(tower: Tower, clouds: Clouds) {
   };
   panel.onDraw = joinRings;
 
-  const viewer = new Viewer(element('#canvas'), element('#stage'), tower, clouds, {
+  const viewer = new Viewer(element('#canvas'), element('#stage'), tower, scan, {
     onMove(view, target) {
       ruler.draw();
       seen = { view, target };

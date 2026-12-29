@@ -4,10 +4,11 @@ import { madeUpPoses } from '../fixtures/madeUpTower.ts';
 import { parsePoses, type Photo } from '../src/data/poses.ts';
 import { measure, otherAngles, pickBest, rate, scorePhoto } from '../src/match/picker.ts';
 import { findTarget } from '../src/match/target.ts';
-import { solidOf, standInClouds } from '../src/scene/cloud.ts';
+import { solidOf } from '../src/data/scan.ts';
+import { sketchTower } from '../src/scene/sketch.ts';
 
 const tower = parsePoses(madeUpPoses());
-const solid = solidOf(standInClouds(tower.center, tower.height), tower.center);
+const solid = solidOf(sketchTower(tower.center, tower.height), tower.center);
 const forward = (q: Quaternion) => new Vector3(0, 0, -1).applyQuaternion(q);
 const targetFrom = (position: Vector3, direction: Vector3) =>
   findTarget(position, direction, solid, tower.center, tower.height);
@@ -15,7 +16,7 @@ const targetFrom = (position: Vector3, direction: Vector3) =>
 /** A photo at `position` that looks at `at`. */
 function photo(id: string, position: Vector3, at: Vector3): Photo {
   return {
-    id, full: '', thumb: '', original: null, flight: 1, position, vfov: 0.81, aspect: 1.5,
+    id, full: '', thumb: '', mid: '', original: null, flight: 1, position, vfov: 0.81, aspect: 1.5,
     quaternion: new Quaternion().setFromUnitVectors(
       new Vector3(0, 0, -1), at.clone().sub(position).normalize()),
   };

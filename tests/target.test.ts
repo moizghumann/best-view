@@ -1,11 +1,12 @@
 import { expect, test } from 'vitest';
 import { Vector3 } from 'three';
-import { solidOf, standInClouds } from '../src/scene/cloud.ts';
+import { solidOf } from '../src/data/scan.ts';
+import { sketchTower } from '../src/scene/sketch.ts';
 import { findTarget } from '../src/match/target.ts';
 
 const center = new Vector3(12, 0, -8);
 const height = 45;
-const solid = solidOf(standInClouds(center, height), center);
+const solid = solidOf(sketchTower(center, height), center);
 const target = (from: Vector3, to: Vector3) =>
   findTarget(from, to.clone().sub(from).normalize(), solid, center, height);
 

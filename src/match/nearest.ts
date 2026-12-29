@@ -1,27 +1,21 @@
-import { Vector3, type Ray } from 'three';
-
 /**
- * The point of a cloud that a person clicked on: the nearest one along the ray that is within
- * `slope` metres of it per metre of distance. Null when there is none.
+ * The spot a person clicked on, out of the depths around it: the nearest one, or one a little
+ * further away that lies closer to the click. `depths` is a square of 2 × `reach` + 1 a side, where
+ * 1 means nothing. Null when they are all nothing.
  */
-export function pointUnder(ray: Ray, clouds: Float32Array[], slope: number): Vector3 | null {
-  const { origin: o, direction: d } = ray;
-  let best: Vector3 | null = null;
+export function nearestAround(
+  depths: Float32Array, reach: number, metres: (depth: number) => number,
+): { x: number; y: number; depth: number } | null {
+  const side = reach * 2 + 1;
+  let best: { x: number; y: number; depth: number } | null = null;
   let bestScore = Infinity;
-  for (const xyz of clouds) {
-    for (let i = 0; i < xyz.length; i += 3) {
-      const [x, y, z] = [xyz[i]! - o.x, xyz[i + 1]! - o.y, xyz[i + 2]! - o.z];
-      const along = x * d.x + y * d.y + z * d.z;
-      if (along < 0.5 || along >= bestScore) continue;
-      const apart = Math.sqrt(Math.max(x * x + y * y + z * z - along * along, 0));
-      if (apart > slope * along) continue;
-      // A point off to the side has to be clearly nearer to win.
-      const score = along + apart / slope * 0.02;
-      if (score < bestScore) {
-        bestScore = score;
-        best = new Vector3(xyz[i], xyz[i + 1], xyz[i + 2]);
-      }
-    }
-  }
+  depths.forEach((depth, i) => {
+    if (depth >= 1) return;
+    const [x, y] = [i % side - reach, Math.floor(i / side) - reach];
+    const apart = Math.hypot(x, y) / reach;
+    if (apart > 1) return;
+    const score = metres(depth) * (1 + apart * 0.02);
+    if (score < bestScore) [best, bestScore] = [{ x, y, depth }, score];
+  });
   return best;
 }

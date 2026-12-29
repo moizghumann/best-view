@@ -1,10 +1,11 @@
 import {
-  BufferAttribute, BufferGeometry, DataArrayTexture, DoubleSide, DynamicDrawUsage, Group,
-  InstancedBufferAttribute, InstancedMesh, LinearFilter, LineSegments, Matrix4, NormalBlending,
-  PlaneGeometry, Raycaster, RGBAFormat, ShaderMaterial, SRGBColorSpace, UnsignedByteType, Vector3,
+  BufferAttribute, BufferGeometry, CustomBlending, DataArrayTexture, DoubleSide, DynamicDrawUsage, Group,
+  InstancedBufferAttribute, InstancedMesh, LinearFilter, LineSegments, Matrix4, NoBlending, OneFactor,
+  OneMinusSrcAlphaFactor, PlaneGeometry, Raycaster, ReverseSubtractEquation, RGBAFormat, ShaderMaterial,
+  SrcAlphaFactor, SRGBColorSpace, UnsignedByteType, Vector3,
   type DepthTexture, type IUniform, type Vector2,
 } from 'three';
-import type { Photo } from '../data/poses.ts';
+import type { Photo, Sheet, Tower } from '../data/poses.ts';
 import { cardWidth } from './framing.ts';
 
 const THUMB = { width: 192, height: 128 };
@@ -34,6 +35,7 @@ const GROWN = /* glsl */`
 export class Captures {
   readonly group = new Group();
   private readonly photos: Photo[];
+  private readonly sheet: Sheet | null;
   private readonly size: number;
   private readonly cards: InstancedMesh<PlaneGeometry, ShaderMaterial>;
   private readonly lines: LineSegments<BufferGeometry, ShaderMaterial>;
@@ -47,8 +49,9 @@ export class Captures {
   private wanted = false;
   private readonly unfolded: IUniform<number> = { value: 0 };
 
-  constructor(photos: Photo[], behind: Behind, onChange: () => void) {
+  constructor({ photos, sheet }: Tower, behind: Behind, onChange: () => void) {
     this.photos = photos;
+    this.sheet = sheet;
     this.onChange = onChange;
     this.size = cardWidth(photos);
     const count = photos.length;
@@ -68,6 +71,7 @@ export class Captures {
       Float32Array.from(photos, (_, i) => i), 1));
     this.cards = new InstancedMesh(plane, new ShaderMaterial({
       side: DoubleSide,
+      blending: NoBlending,
       uniforms: { ...behind, thumbs: { value: this.thumbs }, unfolded: this.unfolded },
       vertexShader: /* glsl */`
         ${GROWN}
@@ -97,7 +101,7 @@ export class Captures {
           float border = 1.0 - smoothstep(vMark > 0.5 ? 2.0 : 0.6, vMark > 0.5 ? 3.0 : 1.6, min(edge.x, edge.y));
           color *= vMark > 0.5 ? 1.15 : 0.5;
           color = mix(color, vec3(vMark > 0.5 ? 1.0 : 0.3), border);
-          gl_FragColor = vec4(color, 1.0);
+          gl_FragColor = vec4(color, -1.0);
         }`,
     }), count);
     this.cards.instanceMatrix.setUsage(DynamicDrawUsage);
@@ -106,7 +110,14 @@ export class Captures {
       uniforms: { ...behind, unfolded: this.unfolded },
       transparent: true,
       depthWrite: false,
-      blending: NormalBlending,
+      // The alpha it leaves tells the pipeline that this is no part of the scene: below 0, and as
+      // far below as the line is strong.
+      blending: CustomBlending,
+      blendSrc: SrcAlphaFactor,
+      blendDst: OneMinusSrcAlphaFactor,
+      blendEquationAlpha: ReverseSubtractEquation,
+      blendSrcAlpha: OneFactor,
+      blendDstAlpha: OneMinusSrcAlphaFactor,
       vertexShader: /* glsl */`
         ${GROWN}
         attribute float strength;
@@ -153,7 +164,8 @@ export class Captures {
     else this.hover(null);
     if (visible && !this.loading) {
       this.loading = true;
-      this.photos.forEach((photo, i) => this.loadThumb(photo, i));
+      const sheet = this.sheet ? this.loadSheet(this.sheet) : Promise.resolve(false);
+      void sheet.then((done) => { if (!done) this.photos.forEach((photo, i) => void this.loadThumb(photo, i)); });
     }
     this.onChange();
   }
@@ -245,6 +257,33 @@ export class Captures {
     });
     position.needsUpdate = true;
     strength.needsUpdate = true;
+  }
+
+  /** Reads all the thumbnails out of one picture. */
+  private async loadSheet({ file, columns }: Sheet) {
+    const image = new Image();
+    image.src = file;
+    if (!await image.decode().then(() => true, () => false)) return false;
+    const [width, height] = [columns * THUMB.width, image.naturalHeight];
+    const canvas = new OffscreenCanvas(width, THUMB.height);
+    const context = canvas.getContext('2d', { willReadFrequently: true })!;
+    const all = this.thumbs.image.data as Uint8Array;
+    const row = THUMB.width * 4;
+    for (let y = 0; y < height; y += THUMB.height) {
+      context.drawImage(image, 0, y, width, THUMB.height, 0, 0, width, THUMB.height);
+      const { data } = context.getImageData(0, 0, width, THUMB.height);
+      for (let x = 0; x < columns; x++) {
+        const layer = y / THUMB.height * columns + x;
+        if (layer >= this.photos.length) break;
+        for (let line = 0; line < THUMB.height; line++) {
+          const from = (line * width + x * THUMB.width) * 4;
+          all.set(data.subarray(from, from + row), layer * row * THUMB.height + line * row);
+        }
+      }
+    }
+    this.thumbs.needsUpdate = true;
+    this.onChange();
+    return true;
   }
 
   private async loadThumb(photo: Photo, layer: number) {

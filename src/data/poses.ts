@@ -12,15 +12,23 @@ export interface PosesFile {
     /** PLY point clouds in world axes: the tower itself, and everything around it. */
     tower: string;
     surroundings: string;
+    /** The folder with the same points in small files to stream, made by scripts/pack.ts. */
+    pack?: string;
     /** The textured 3D model as a GLB, in the same axes and with the same zero. */
     mesh?: string;
+    /** The same model in far fewer bytes, also made by scripts/pack.ts. */
+    light?: string;
     /** The same model as a zipped OBJ, to download. */
     download?: string;
   };
+  /** Every photo in one picture, row by row, made by scripts/pack.ts. */
+  sheet?: Sheet;
   photos: {
     id: string;
     full: string;
     thumb: string;
+    /** About 1,000 pixels across, for the photos beside the main one. */
+    mid?: string;
     /** The photo at its full 20 megapixels, for zooming in. */
     original?: string;
     flight: number;
@@ -32,10 +40,14 @@ export interface PosesFile {
   }[];
 }
 
+export interface Sheet { file: string; columns: number; rows: number }
+
 export interface Photo {
   id: string;
   full: string;
   thumb: string;
+  /** The full photo when there is no size between it and the thumbnail. */
+  mid: string;
   original: string | null;
   flight: number;
   position: Vector3;
@@ -51,6 +63,7 @@ export interface Tower {
   center: Vector3;
   height: number;
   model: PosesFile['model'] | null;
+  sheet: Sheet | null;
   photos: Photo[];
 }
 
@@ -82,6 +95,7 @@ function parsePhoto(raw: unknown, index: number): Photo {
     id,
     full: text(raw.full, `${id}: full`),
     thumb: text(raw.thumb, `${id}: thumb`),
+    mid: text(raw.mid ?? raw.full, `${id}: mid`),
     original: raw.original === undefined ? null : text(raw.original, `${id}: original`),
     flight: raw.flight,
     position: new Vector3().fromArray(numbers(raw.position, 3, `${id}: position`)),
@@ -89,6 +103,15 @@ function parsePhoto(raw: unknown, index: number): Photo {
       .fromArray(numbers(raw.quaternion, 4, `${id}: quaternion`)).normalize(),
     vfov: MathUtils.degToRad(positive(raw.vfov, `${id}: vfov`)),
     aspect: positive(raw.aspect, `${id}: aspect`),
+  };
+}
+
+function parseSheet(raw: unknown): Sheet {
+  if (!isObject(raw)) throw new Error('sheet must be an object');
+  return {
+    file: text(raw.file, 'sheet file'),
+    columns: positive(raw.columns, 'sheet columns'),
+    rows: positive(raw.rows, 'sheet rows'),
   };
 }
 
@@ -108,9 +131,12 @@ export function parsePoses(raw: unknown): Tower {
     model: raw.model ? {
       tower: text(raw.model.tower, 'model tower'),
       surroundings: text(raw.model.surroundings, 'model surroundings'),
+      ...(raw.model.pack !== undefined && { pack: text(raw.model.pack, 'model pack') }),
       ...(raw.model.mesh !== undefined && { mesh: text(raw.model.mesh, 'model mesh') }),
+      ...(raw.model.light !== undefined && { light: text(raw.model.light, 'model light') }),
       ...(raw.model.download !== undefined && { download: text(raw.model.download, 'model download') }),
     } : null,
+    sheet: raw.sheet === undefined ? null : parseSheet(raw.sheet),
     photos: raw.photos.map(parsePhoto),
   };
 }

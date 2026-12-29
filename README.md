@@ -31,6 +31,14 @@ struts and antennas apart, go on from a finished `full` run:
 
 The last word is the run that the surroundings come from, `full` or `tower`.
 
+Last, make it quick to load. Do this again after every change to the points, the 3D model or the photos:
+
+    npm run pack
+
+It cuts the points into tiles that arrive as the view needs them, in under a third of the space and
+with none left out, and makes lighter copies of the 3D model and the photos. Without it the app
+still works, from the full files.
+
 The app then shows the real tower. Pick Photo to put a photo on top of the tower from
 where it was taken, and check that the two line up.
 
@@ -61,5 +69,7 @@ While developing, `?data=/another-folder` reads a different tower from `public`,
 
 - `src/data`: the `poses.json` format, and the conversions from DJI and OpenDroneMap
 - `src/match`: what the view is aimed at, and which photo shows it best
-- `src/scene`: the 3D tower, the capture layer and the camera
+- `src/scene`: the 3D tower, the capture layer and the camera. `cloud.ts` chooses which points to draw,
+  `lamps.ts` lays the photos over them, and `pipeline.ts` turns each frame into the finished picture.
+  A moving view draws as much of each frame as the graphics card has time for, a still one draws it all
 - `fixtures`: the made-up tower, used by the tests and by `npm run placeholder`

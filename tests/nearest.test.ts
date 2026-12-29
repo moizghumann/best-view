@@ -1,14 +1,23 @@
 import { expect, test } from 'vitest';
-import { Ray, Vector3 } from 'three';
-import { pointUnder } from '../src/match/nearest.ts';
+import { nearestAround } from '../src/match/nearest.ts';
 
-const ray = new Ray(new Vector3(0, 0, 0), new Vector3(0, 0, -1));
+/** A square of 5 a side with nothing in it but the given depths, by place from the middle. */
+const around = (...spots: [x: number, y: number, depth: number][]) => {
+  const depths = new Float32Array(25).fill(1);
+  for (const [x, y, depth] of spots) depths[(y + 2) * 5 + x + 2] = depth;
+  return depths;
+};
+const metres = (depth: number) => depth * 100;
 
-test('a click picks the nearest point under it, not one behind it or beside it', () => {
-  const cloud = Float32Array.from([0, 0, -30, 0.01, 0, -10, 3, 0, -5, 0, 0, 4]);
-  expect(pointUnder(ray, [cloud], 0.005)!.z).toBe(-10);
+test('picks what is in front', () => {
+  expect(nearestAround(around([0, 0, 0.75], [1, 0, 0.5]), 2, metres)).toEqual({ x: 1, y: 0, depth: 0.5 });
 });
 
-test('a click on nothing picks nothing', () => {
-  expect(pointUnder(ray, [Float32Array.from([3, 0, -5])], 0.005)).toBeNull();
+test('picks what lies closer to the click when both are about as far away', () => {
+  expect(nearestAround(around([0, 0, 0.5], [2, 0, 0.4999]), 2, metres)).toMatchObject({ x: 0, y: 0 });
+});
+
+test('finds nothing where there is nothing, or only in the corners', () => {
+  expect(nearestAround(around(), 2, metres)).toBeNull();
+  expect(nearestAround(around([2, 2, 0.5]), 2, metres)).toBeNull();
 });

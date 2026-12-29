@@ -1,4 +1,5 @@
 import type { Photo } from './data/poses.ts';
+import { calm, spring } from './spring.ts';
 
 const PHOTOS_PER_SECOND = 4;
 /** Pixels between two flights, and above the bars. */
@@ -8,8 +9,12 @@ const ABOVE = 8;
 const TALL = 36;
 /** The height of a bar whose photo does not show what is being looked at, in pixels. */
 const STUB = 3;
-/** How quickly bars rise and fall. */
-const EASE_MS = 90;
+/** Bars rise and fall on springs. */
+const PACE = 19;
+const DAMPING = 0.58;
+/** Bars near the pointer rise to meet it: by how much, and how far to each side, in pixels. */
+const LIFT = 0.42;
+const AROUND = 15;
 
 interface Events {
   /** `at` counts photos and may fall between two of them. */
@@ -33,6 +38,9 @@ export class Strip {
   private places: number[] = [];
   private pitch = 4;
   private readonly heights: Float32Array;
+  private readonly speeds: Float32Array;
+  /** How far across the pointer is, or null when it is elsewhere. */
+  private pointer: number | null = null;
   private goals: ArrayLike<number>;
   private at = 0;
   private peeked = -1;
@@ -45,6 +53,7 @@ export class Strip {
     this.photos = photos;
     this.events = events;
     this.heights = new Float32Array(photos.length);
+    this.speeds = new Float32Array(photos.length);
     this.goals = this.heights;
 
     const { canvas } = this;
@@ -55,10 +64,15 @@ export class Strip {
       this.seek(this.under(event));
     });
     canvas.addEventListener('pointermove', (event) => {
+      this.pointer = event.offsetX;
+      this.wake();
       if (event.buttons) this.seek(this.under(event));
       else this.peek(this.under(event), event.clientX);
     });
-    canvas.addEventListener('pointerleave', () => this.peek(-1, 0));
+    canvas.addEventListener('pointerleave', () => {
+      this.pointer = null;
+      this.peek(-1, 0);
+    });
     canvas.addEventListener('pointerup', () => { if (!this.playing) this.events.onStop(); });
     canvas.addEventListener('pointercancel', () => { if (!this.playing) this.events.onStop(); });
     canvas.setAttribute('aria-valuemin', '1');
@@ -173,13 +187,19 @@ export class Strip {
   /** Draws, and keeps drawing until every bar has reached its height. */
   private draw(now: number) {
     const { canvas, heights, goals } = this;
-    const near = 1 - Math.exp(-Math.max(now - this.drawnAt, 1) / EASE_MS);
+    const { speeds, pointer } = this;
+    const still = calm();
+    const passed = Math.max(now - this.drawnAt, 1);
     this.drawnAt = now;
     let furthest = 0;
     for (let i = 0; i < heights.length; i++) {
-      const left = goals[i]! - heights[i]!;
-      heights[i]! += left * near;
-      furthest = Math.max(furthest, Math.abs(left));
+      const lift = pointer === null ? 0 : LIFT * Math.exp(-(((this.places[i]! - pointer) / AROUND) ** 2));
+      const goal = Math.min(goals[i]! + lift * (1 - goals[i]! * 0.6), 1.1);
+      const { at, speed } = still ? { at: goal, speed: 0 }
+        : spring({ at: heights[i]!, speed: speeds[i]! }, goal, passed, PACE, DAMPING);
+      heights[i] = at;
+      speeds[i] = speed;
+      furthest = Math.max(furthest, Math.abs(goal - at), Math.abs(speed) * 0.05);
     }
 
     const context = canvas.getContext('2d')!;
@@ -192,7 +212,8 @@ export class Strip {
       context.fillStyle = `rgb(255 255 255 / ${light})`;
       context.fillRect(Math.round(place * ratio - wide / 2), floor - tall, wide, tall);
     };
-    heights.forEach((good, i) => {
+    heights.forEach((height, i) => {
+      const good = Math.max(height, 0);
       const tall = Math.round((STUB + good * (TALL * 0.86 - STUB)) * ratio);
       bar(this.places[i]!, tall, i === this.peeked ? 1 : 0.3 + good * 0.5);
     });
