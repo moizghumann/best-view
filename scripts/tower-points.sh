@@ -13,15 +13,21 @@ mkdir -p "$work/depthmaps"
 # which fills gaps: on a lattice that puts sheets between the bars.
 printf 'Optimize = 5\nMin Views Filter = 1\n' > "$work/Densify.ini"
 
+# The coarser cloud, if there is one, shows closely where to look.
+finer=
+if [ "$level" = 0 ] && [ -e "data/odm/$project/tower-1/scene_dense_dense_filtered.ply" ]; then
+  finer=/datasets/$project/tower-1/scene_dense_dense_filtered.ply
+fi
+# shellcheck disable=SC2086  # left out when empty
 docker run --rm -i -v "$PWD/data/odm":/datasets --entrypoint python3 opendronemap/odm \
-  - "/datasets/$project" "/datasets/$project/tower-masks" < scripts/tower_masks.py
+  - "/datasets/$project" "/datasets/$project/tower-masks-$level" $finer < scripts/tower_masks.py
 
 docker rm -f "best-view-odm-$project-points" >/dev/null 2>&1 || true
 docker run --name "best-view-odm-$project-points" -v "$PWD/data/odm":/datasets \
   --entrypoint sh opendronemap/odm -c '
     set -eu
     densify="/code/SuperBuild/install/bin/DensifyPointCloud --cuda-device -2"
-    scene=$1/tower-masks/scene.mvs
+    scene=$1/tower-masks-$2/scene.mvs
     out=$1/tower-$2
     cd "$1/opensfm/undistorted/openmvs"
     $densify "$scene" -o "$out/scene_dense.mvs" -w "$out/depthmaps" --dense-config-file "$out/Densify.ini" \

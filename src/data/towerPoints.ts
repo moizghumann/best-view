@@ -4,6 +4,8 @@ import type { Points } from './ply.ts';
 export const TOWER_REACH = 7;
 /** Metres above the ground. Below this it is fences, cabins and gravel, not tower. */
 export const TOWER_FOOT = 2;
+/** Metres from the centre line that hold the yard, its fence and the cabins. */
+const BASE_REACH = 15;
 
 const percentile = (sorted: number[], share: number) =>
   sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * share))]!;
@@ -99,18 +101,23 @@ function thin({ xyz }: Points, chosen: number[], limit: number): number[] {
 /**
  * Splits a cloud, already level with the ground, into the tower and everything around it, each in
  * random order. The tower keeps up to `limits.tower` points and the rest `limits.surroundings`.
+ * A quarter of those are for the ground right under the tower.
  */
 export function splitCloud(
   cloud: Points, [cx, cz]: [number, number], limits: { tower: number; surroundings: number },
 ): { tower: Points; surroundings: Points } {
   const tower: number[] = [];
-  const surroundings: number[] = [];
+  const base: number[] = [];
+  const beyond: number[] = [];
   for (let i = 0; i < cloud.xyz.length / 3; i++) {
     const away = Math.hypot(cloud.xyz[i * 3]! - cx, cloud.xyz[i * 3 + 2]! - cz);
-    (away < TOWER_REACH && cloud.xyz[i * 3 + 1]! > TOWER_FOOT ? tower : surroundings).push(i);
+    if (away < TOWER_REACH && cloud.xyz[i * 3 + 1]! > TOWER_FOOT) tower.push(i);
+    else (away < BASE_REACH ? base : beyond).push(i);
   }
+  const under = thin(cloud, shuffle(base), Math.round(limits.surroundings / 4));
+  const rest = thin(cloud, shuffle(beyond), limits.surroundings - under.length);
   return {
     tower: pick(cloud, thin(cloud, shuffle(tower), limits.tower)),
-    surroundings: pick(cloud, thin(cloud, shuffle(surroundings), limits.surroundings)),
+    surroundings: pick(cloud, shuffle(under.concat(rest))),
   };
 }
