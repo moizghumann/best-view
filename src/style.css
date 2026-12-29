@@ -9,11 +9,10 @@
   --raised-more: #2e2e2e;
   --line: rgb(255 255 255 / 0.07);
   --radius: 4px;
-  /* Every distance is one of 4, 8, 12, 16, 24 or 32. The margin is the same at the window's edges,
-     between the scene and the photo, and above and below the title. */
+  /* Every distance is one of 4, 8, 12, 16 or 24. The margin is the same all round. */
   --gap: 12px;
   --margin: 16px;
-  --header: 56px;
+  --side: clamp(20rem, 27vw, 50rem);
   --mono: 'Geist Mono Variable', ui-monospace, Menlo, monospace;
   --quick: 0.15s cubic-bezier(0.25, 0.1, 0.25, 1);
   --settle: 0.3s cubic-bezier(0.23, 1, 0.32, 1);
@@ -30,15 +29,13 @@
 /* A picture without a file yet would show as an empty frame. */
 img:not([src]) { visibility: hidden; }
 
-/* One background everywhere. Pictures give the page its edges, and space and thin lines do the rest. */
+/* The scene fills the window. Everything else lies on top of it, in the part this grid sets out. */
 body {
   margin: 0;
   height: 100dvh;
   overflow: hidden;
   display: grid;
-  gap: 0 var(--margin);
-  padding: 0 var(--margin);
-  grid-template: var(--header) minmax(0, 1fr) 97px / minmax(0, 1fr) clamp(20rem, 27vw, 50rem);
+  grid-template: minmax(0, 1fr) 89px / minmax(0, 1fr) calc(var(--side) + 2 * var(--margin));
 }
 
 h1, h2, h3, p, dl, dd, figure { margin: 0; font-weight: 400; }
@@ -47,7 +44,7 @@ h1, h2, h3, p, dl, dd, figure { margin: 0; font-weight: 400; }
 .icon .full, symbol .full { fill: currentColor; stroke: none; }
 symbol .thick { stroke-width: 2; }
 
-button, #download {
+button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -63,31 +60,57 @@ button, #download {
   cursor: pointer;
   transition: background-color var(--quick), opacity var(--quick), scale var(--quick);
 }
-button:hover, #download:hover { background: var(--raised-more); }
-button:active, #download:active { scale: 0.97; }
+button:hover { background: var(--raised-more); }
+button:active { scale: 0.97; }
 button.white { background: var(--white); color: #333; }
 button.white:hover { background: #e4e4e4; }
 :focus-visible { outline: 1.5px solid #fff; outline-offset: 2px; border-radius: var(--radius); }
 
 /* ---- The header ---- */
 
-/* The same columns as below it, so each fact starts where one under the photo does. */
-#top { grid-area: 1 / 1 / 2 / 3; display: grid; grid-template-columns: subgrid; align-items: center; font-size: 13px; line-height: 21px; }
-#top > div { position: relative; display: flex; align-items: center; justify-content: flex-end; min-height: 28px; }
-h1 { display: flex; align-items: center; gap: 8px; color: var(--white); font: 400 13px/16px var(--mono); letter-spacing: 1.5px; white-space: pre; cursor: default; }
+/* Level with the first row of the control box. */
+#top { grid-area: 1 / 1; place-self: start; z-index: 2; margin: var(--margin); height: 42px; display: flex; align-items: center; gap: 24px; font-size: 13px; line-height: 21px; pointer-events: none; }
+h1 { display: flex; align-items: center; gap: 8px; color: var(--white); font: 400 13px/16px var(--mono); letter-spacing: 1.5px; white-space: pre; cursor: default; pointer-events: auto; }
 #wordmark { opacity: 0.72; }
-#facts { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gap); align-items: center; color: var(--quiet); white-space: nowrap; }
+#facts { display: flex; gap: 16px; color: var(--quiet); white-space: nowrap; }
 #facts b { font-weight: 400; color: var(--text); margin-right: 4px; }
-#download { position: relative; height: 28px; padding: 0 8px 0 10px; font-size: 13px; }
 
 /* ---- The scene ---- */
 
-#stage { position: relative; grid-area: 2 / 1; overflow: hidden; border-radius: var(--radius); background: #000; }
-#canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
+/* The open part of the window. The view is centred on it, and a photo laid over the scene fits it. */
+#stage { position: relative; grid-area: 1 / 1; container-type: size; pointer-events: none; }
+#canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
 body.measuring #canvas { cursor: crosshair; }
-/* Fills the stage the way the photo's own frame does, so the two line up. */
-#overlay { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; pointer-events: none; }
+/* Fills the stage the way the photo's own frame does, so the two line up. Its edges melt into the
+   3D scene, which goes on where the photo stops. */
+#overlay {
+  --fade: transparent, #000 5%, #000 95%, transparent;
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: min(100cqw, 100cqh * var(--aspect, 1.5));
+  aspect-ratio: var(--aspect, 1.5);
+  mask: linear-gradient(to right, var(--fade)) intersect, linear-gradient(to bottom, var(--fade));
+  opacity: 0;
+}
 #overlay.landing { transition: opacity 0.35s; }
+
+/* The scene sinks into the dark towards the sides that carry text. The steps follow a curve, so no edge shows. */
+#shade {
+  --deep: rgb(15 15 15 / 0.82);
+  --mid: rgb(15 15 15 / 0.56);
+  --thin: rgb(15 15 15 / 0.2);
+  --none: rgb(15 15 15 / 0);
+  --from: calc(var(--side) + var(--margin));
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    linear-gradient(to left, var(--deep) var(--from), var(--mid) calc(var(--from) + 56px), var(--thin) calc(var(--from) + 136px), var(--none) calc(var(--from) + 220px)),
+    linear-gradient(to top, var(--deep) 32px, var(--mid) 88px, var(--thin) 136px, var(--none) 190px),
+    linear-gradient(to bottom, var(--mid) 24px, var(--thin) 72px, var(--none) 120px);
+}
 
 /* The same ring marks the middle of the 3D view and that spot in the photo. A line joins them. */
 .ring {
@@ -103,7 +126,7 @@ body.measuring #canvas { cursor: crosshair; }
   pointer-events: none;
 }
 #link, #ruler { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-#link { z-index: 2; }
+#link { z-index: 3; }
 #link line { stroke: #fff; stroke-width: 1; stroke-opacity: 0.45; }
 #link:not(.shown) { visibility: hidden; }
 #ruler { z-index: 1; }
@@ -123,7 +146,7 @@ body.measuring #canvas { cursor: crosshair; }
   line-height: 16px;
   white-space: nowrap;
   pointer-events: none;
-  z-index: 4;
+  z-index: 5;
 }
 #hint { top: 12px; left: 12px; padding: 8px 12px; color: var(--text); }
 #length { left: 12px; padding: 8px 12px; }
@@ -135,7 +158,7 @@ body.measuring #canvas { cursor: crosshair; }
 
 /* ---- What to draw: a menu at the top right of the scene, beside the photo ---- */
 
-#view { grid-area: 2 / 1; place-self: start end; z-index: 3; margin: 12px; width: 256px; padding: 4px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--page); font-size: 13px; line-height: 21px; user-select: none; -webkit-user-select: none; }
+#view { grid-area: 1 / 1; place-self: start end; z-index: 4; margin-top: var(--margin); width: 256px; padding: 4px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--page); font-size: 13px; line-height: 21px; user-select: none; -webkit-user-select: none; }
 /* Three choices in one switch. The lit part slides between them, and can be dragged. */
 #material { position: relative; display: grid; grid-template-columns: repeat(var(--stops, 3), 1fr); padding: 2px; margin-bottom: 4px; border-radius: var(--radius); cursor: pointer; touch-action: none; }
 #material i { position: absolute; top: 2px; bottom: 2px; left: 2px; width: calc((100% - 4px) / var(--stops, 3)); border-radius: 3px; background: var(--raised); }
@@ -143,17 +166,17 @@ body.measuring #canvas { cursor: crosshair; }
 #material button:hover, #material [aria-checked='true'] { color: var(--white); }
 
 /* One way to add something to the scene: plus. The plus turns into a cross that takes it away. */
-#view label { display: flex; align-items: center; justify-content: space-between; height: 32px; padding: 0 9px 0 12px; border-radius: 3px; color: var(--quiet); white-space: nowrap; cursor: pointer; transition: opacity var(--quick), color var(--quick), background-color var(--quick); }
-#view label:hover { background: rgb(255 255 255 / 0.05); }
+:is(#view label, #download) { display: flex; align-items: center; justify-content: space-between; height: 32px; padding: 0 9px 0 12px; border-radius: 3px; color: var(--quiet); white-space: nowrap; text-decoration: none; cursor: pointer; transition: opacity var(--quick), color var(--quick), background-color var(--quick); }
+#view label:hover, #download:hover { background: rgb(255 255 255 / 0.05); }
 #view input { position: absolute; opacity: 0; pointer-events: none; }
 #view .icon { transition: rotate var(--settle); }
-#view label:has(:checked) { color: var(--white); }
+#view label:has(:checked), #download:hover { color: var(--white); }
 #view :checked ~ .icon { rotate: 45deg; }
 #view label:has(:focus-visible) { outline: 1.5px solid #fff; outline-offset: -1px; }
 
 /* ---- The photo and what it is ---- */
 
-#panel { grid-area: 2 / 2 / 4 / 3; min-height: 0; padding-bottom: 16px; display: flex; flex-direction: column; overflow-y: auto; scrollbar-width: none; }
+#panel { grid-area: 1 / 2 / 3 / 3; z-index: 2; min-height: 0; padding: var(--margin); display: flex; flex-direction: column; overflow-y: auto; scrollbar-width: none; }
 #frame { position: relative; flex: none; aspect-ratio: 1.5; overflow: hidden; border-radius: var(--radius); background: var(--card); }
 #frame img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.35s; }
 /* The incoming photo fades in over the outgoing one, so nothing shows through. */
@@ -194,13 +217,13 @@ body.playing #frame img:not(.shown) { transition-delay: 0.12s; transition-durati
 
 /* ---- Every photo, flight by flight ---- */
 
-#console { grid-area: 3 / 1; display: flex; gap: 24px; min-width: 0; font-size: 13px; line-height: 21px; user-select: none; -webkit-user-select: none; }
+#console { grid-area: 2 / 1; z-index: 2; display: flex; gap: 16px; min-width: 0; padding-left: var(--margin); font-size: 13px; line-height: 21px; user-select: none; -webkit-user-select: none; }
 #console > div { position: relative; flex: 1; min-width: 0; }
-#play { flex: none; width: 36px; height: 36px; margin-top: 16px; padding: 0; justify-content: center; }
+#play { flex: none; width: 36px; height: 36px; margin-top: 8px; padding: 0; justify-content: center; }
 #play .wait, #play.playing .go { display: none; }
 #play.playing .wait { display: block; }
 #strip { position: absolute; inset: 0; width: 100%; height: 100%; cursor: ew-resize; touch-action: none; }
-#flight-names span { position: absolute; top: 0; bottom: 0; padding-top: 60px; overflow: hidden; color: var(--quiet); white-space: nowrap; transition: color var(--quick); }
+#flight-names span { position: absolute; top: 0; bottom: 0; padding-top: 52px; overflow: hidden; color: var(--quiet); white-space: nowrap; transition: color var(--quick); }
 #flight-names .now { color: var(--text); }
 
 /* With the keyboard on the strip, its names light up. A frame round it would look like a box. */
@@ -214,7 +237,7 @@ body.loading #top::after { opacity: 1; }
 body.loading :is(#view, #console) { opacity: 0; pointer-events: none; transition: none; }
 
 /* Pointing at one of a group quiets the others. */
-#view:has(label:hover) label:not(:hover), #others ul:hover button:not(:hover) { opacity: 0.5; }
+#view:has(:is(label, a):hover) :is(label, a):not(:hover), #others ul:hover button:not(:hover) { opacity: 0.5; }
 
 /* ---- One photo, whole window ---- */
 
@@ -225,22 +248,22 @@ body.loading :is(#view, #console) { opacity: 0; pointer-events: none; transition
 #zoom p { position: absolute; left: var(--margin); bottom: var(--margin); padding: 8px 12px; color: var(--quiet); font-size: 13px; line-height: 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--page); pointer-events: none; }
 #zoom form { position: absolute; right: var(--margin); top: var(--margin); }
 
-/* More room around everything as the window grows. */
-@media (min-width: 94rem) { :root { --margin: 24px; --header: 64px; } }
-@media (min-width: 138rem) { :root { --margin: 32px; --header: 72px; } }
-@media (max-width: 93.99rem) { #facts :last-child:not(b) { display: none; } }
+@media (max-width: 72rem) { #facts { display: none; } }
 
 @media (max-width: 52rem) {
-  body { grid-template: var(--header) minmax(0, 1fr) 47dvh 64px / minmax(0, 1fr); }
-  #top { grid-column: 1; grid-template-columns: 1fr auto; }
-  #facts { display: none; }
-  #panel { grid-area: 3 / 1; padding: 16px 0 0; }
+  body { grid-template: minmax(0, 1fr) 47dvh 64px / minmax(0, 1fr); }
+  #shade {
+    --from: calc(47dvh + 64px);
+    background:
+      linear-gradient(to top, var(--deep) var(--from), var(--mid) calc(var(--from) + 32px), var(--thin) calc(var(--from) + 80px), var(--none) calc(var(--from) + 130px)),
+      linear-gradient(to bottom, var(--mid) 24px, var(--thin) 72px, var(--none) 120px);
+  }
+  #panel { grid-area: 2 / 1; padding-bottom: 0; }
   #others { flex: none; height: 22rem; }
-  #view { place-self: end stretch; width: auto; }
-  #view label { display: none; }
+  #view { place-self: end stretch; width: auto; margin: 0 var(--margin); }
+  #view label, #view #download { display: none; }
   #material { margin: 0; }
-  #console { grid-area: 4 / 1; gap: 16px; }
-  #play { margin-top: 12px; }
+  #console { grid-area: 3 / 1; padding: 0 var(--margin); }
   #flight-names span { font-size: 0; }
 }
 

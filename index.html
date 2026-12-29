@@ -20,21 +20,19 @@
       <symbol id="icon-pause" viewBox="0 0 14 14"><path d="M4.5 2.5v9M9.5 2.5v9" class="thick" /></symbol>
     </svg>
 
+    <canvas id="canvas" tabindex="0" aria-label="3D tower. Drag to orbit, right-drag to pan, scroll to zoom, double-click to look closer."></canvas>
     <main id="stage">
-      <canvas id="canvas" tabindex="0" aria-label="3D tower. Drag to orbit, right-drag to pan, scroll to zoom, double-click to look closer."></canvas>
       <img id="overlay" alt="" />
       <div class="ring" id="aim" aria-hidden="true" hidden></div>
     </main>
+    <div id="shade"></div>
     <svg id="link" aria-hidden="true"><line /></svg>
     <svg id="ruler" aria-hidden="true"><line hidden /><circle r="3.5" hidden /><circle r="3.5" hidden /></svg>
     <p id="length" hidden><b></b><span></span></p>
 
     <header id="top">
       <h1 aria-label="Best view"><svg class="icon"><use href="#icon-mark" /></svg><span id="wordmark" aria-hidden="true">BEST VIEW</span></h1>
-      <div>
-        <p id="facts"></p>
-        <a id="download" hidden download>Download OBJ<svg class="icon"><use href="#icon-save" /></svg></a>
-      </div>
+      <p id="facts"></p>
     </header>
 
     <aside id="panel" aria-label="Matching photo">
@@ -70,6 +68,7 @@
       <label><input type="checkbox" id="lamp" checked />Photo light<svg class="icon"><use href="#icon-plus" /></svg></label>
       <label><input type="checkbox" id="flights" />Flight paths<svg class="icon"><use href="#icon-plus" /></svg></label>
       <label><input type="checkbox" id="measure" />Measure<svg class="icon"><use href="#icon-plus" /></svg></label>
+      <a id="download" hidden download>Download OBJ<svg class="icon"><use href="#icon-save" /></svg></a>
     </section>
 
     <footer id="console" aria-label="Every photo, in the order it was taken">

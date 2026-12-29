@@ -58,6 +58,9 @@ interface Events {
 }
 
 export class Viewer {
+  /** Fills the window. */
+  private readonly canvas: HTMLCanvasElement;
+  /** The part of the window that nothing covers. The view is centred on it. */
   private readonly stage: HTMLElement;
   private readonly tower: Tower;
   private readonly events: Events;
@@ -96,6 +99,7 @@ export class Viewer {
   private modelShare = 0;
 
   constructor(canvas: HTMLCanvasElement, stage: HTMLElement, tower: Tower, clouds: Clouds, events: Events) {
+    this.canvas = canvas;
     this.stage = stage;
     this.tower = tower;
     this.events = events;
@@ -114,7 +118,9 @@ export class Viewer {
     this.rig = new Rig(this.camera, tower.center, tower.height, tower.height * 3.2);
     this.rig.listen(canvas, { onGrab: () => this.grab() });
 
-    new ResizeObserver(() => this.resize()).observe(stage);
+    const sizes = new ResizeObserver(() => this.resize());
+    sizes.observe(stage);
+    sizes.observe(canvas);
     this.resize();
     this.arrive();
     this.listenToPointer(canvas);
@@ -128,7 +134,7 @@ export class Viewer {
   readonly project = (point: Vector3) => {
     const at = point.clone().project(this.camera);
     if (at.z > 1) return null;
-    const box = this.stage.getBoundingClientRect();
+    const box = this.canvas.getBoundingClientRect();
     return { x: box.left + (at.x + 1) / 2 * box.width, y: box.top + (1 - at.y) / 2 * box.height };
   };
 
@@ -385,21 +391,24 @@ export class Viewer {
       findTarget(this.camera.position, direction, this.solid, center, height)];
   }
 
-  /** Moves the picture by a part of a pixel. */
+  /** Centres the view on the stage, and moves the picture by a part of a pixel. */
   private readonly shift: Shift = (x, y) => {
-    const { clientWidth, clientHeight } = this.stage;
+    const { stage, canvas } = this;
+    const [box, window] = [stage.getBoundingClientRect(), canvas.getBoundingClientRect()];
     const ratio = this.renderer.getPixelRatio();
-    this.camera.setViewOffset(clientWidth, clientHeight, x / ratio, y / ratio, clientWidth, clientHeight);
+    this.camera.setViewOffset(box.width, box.height,
+      window.left - box.left + x / ratio, window.top - box.top + y / ratio, window.width, window.height);
   };
 
   private resize() {
-    const { clientWidth, clientHeight } = this.stage;
-    if (!clientWidth || !clientHeight) return;
+    const { stage } = this;
+    const { clientWidth, clientHeight } = this.canvas;
+    if (!clientWidth || !clientHeight || !stage.clientWidth || !stage.clientHeight) return;
     const ratio = Math.min(devicePixelRatio, 2, Math.sqrt(MOST_PIXELS / clientWidth / clientHeight));
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(clientWidth, clientHeight, false);
     this.pipeline.setSize(clientWidth, clientHeight, ratio);
-    this.camera.aspect = clientWidth / clientHeight;
+    this.camera.aspect = stage.clientWidth / stage.clientHeight;
     this.camera.fov = MathUtils.radToDeg(this.fov());
     this.shift(0, 0);
     this.dirty = true;
@@ -425,7 +434,7 @@ export class Viewer {
     canvas.addEventListener('pointerdown', (e) => { [downX, downY] = [e.clientX, e.clientY]; });
     canvas.addEventListener('click', (e) => {
       if (!this.measuring || Math.hypot(e.clientX - downX, e.clientY - downY) > 4) return;
-      const metresPerPixel = 2 * Math.tan(MathUtils.degToRad(this.camera.fov) / 2) / canvas.clientHeight;
+      const metresPerPixel = 2 / this.camera.projectionMatrix.elements[5]! / canvas.clientHeight;
       const point = pointUnder(aim(e).ray, this.cloud.positions, metresPerPixel * CLICK_PIXELS);
       if (point) this.events.onPoint(point);
     });

@@ -3,7 +3,7 @@ import type { Photo } from './data/poses.ts';
 const PHOTOS_PER_SECOND = 4;
 /** Pixels between two flights, and above the bars. */
 const GAP = 24;
-const ABOVE = 16;
+const ABOVE = 8;
 /** How tall the best bar is, in pixels. */
 const TALL = 36;
 /** The height of a bar whose photo does not show what is being looked at, in pixels. */

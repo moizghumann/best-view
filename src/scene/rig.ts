@@ -145,7 +145,7 @@ export class Rig {
         (x - box.left) / box.width * 2 - 1, 1 - (y - box.top) / box.height * 2), this.camera);
       return raycaster.ray;
     };
-    const perPixel = () => 2 * Math.tan(MathUtils.degToRad(this.camera.fov) / 2)
+    const perPixel = () => 2 / this.camera.projectionMatrix.elements[5]!
       * this.goal.radius / canvas.clientHeight;
     const spread = () => {
       const [a, b] = [...pointers.values()];

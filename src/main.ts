@@ -191,6 +191,7 @@ function start(tower: Tower, clouds: Clouds) {
     document.body.classList.add('laid');
     drawOverlay();
     overlay.src = photo.full;
+    overlay.style.setProperty('--aspect', String(photo.aspect));
     overlay.style.rotate = `${photoRoll(photo)}rad`;       // the 3D view is always level
     held = null;
     best = photo;
