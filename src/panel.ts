@@ -135,9 +135,7 @@ export class Panel {
   point(at: { x: number; y: number } | null) {
     this.spot.hidden = !at;
     if (!at) return;
-    const across = `${((at.x + 1) / 2) * 100}%`;
-    this.spot.style.left = across;
-    this.frame.style.setProperty('--at', across);
+    this.spot.style.left = `${((at.x + 1) / 2) * 100}%`;
     this.spot.style.top = `${((1 - at.y) / 2) * 100}%`;
   }
 
@@ -172,9 +170,7 @@ export class Panel {
       item.querySelector('span')!.textContent = turn;
       return item;
     });
-    // Putting the same ones back would cut short how they come in.
-    const list = section.querySelector('ul')!;
-    if (items.length !== list.children.length || items.some((item, i) => item !== list.children[i])) list.replaceChildren(...items);
+    section.querySelector('ul')!.replaceChildren(...items);
     // Once the view rests, the large photos take the place of the small ones, which look soft at this size.
     clearTimeout(this.sharpening);
     this.sharpening = window.setTimeout(() => photos.forEach(({ photo }) => void this.sharpen(photo)), REST_MS);

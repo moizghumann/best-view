@@ -8,8 +8,7 @@ import { spotsIn } from '../match/spots.ts';
 import { findTarget } from '../match/target.ts';
 import { Captures } from './captures.ts';
 import { CloudView } from './cloud.ts';
-import { Opening, ARRIVES, EVERYTHING, TURNS } from './opening.ts';
-import { Trace } from './trace.ts';
+import { Opening, TURNS } from './opening.ts';
 import { aimPoint, fittedFov, flightPath } from './framing.ts';
 import { DAYLIGHT, lampOf, makeLight, makeLook, type Light, type Look } from './look.ts';
 import { loadMesh, type Model } from './mesh.ts';
@@ -46,12 +45,8 @@ const PREPARE_MS = 5;
 const CLICK_PIXELS = 5;
 /** Frames drawn before the opening moves on, while millions of points go to the graphics card. */
 const WARM_UP = 3;
-/** The vertical field of view the opening starts with, in degrees. */
-const OPENING_FOV = 46;
-/** How much slower than usual the points turn into the model in the opening. */
-const OPENING_PACE = 0.55;
-/** How long the colours take to gather on the first photo. */
-const FIRST_LAMP_MS = 1100;
+/** How long the opening waits for the 3D model, so that getting it ready never interrupts it. */
+const WAIT_MS = 2500;
 /** Slower than this and moving views are drawn with fewer points. */
 const SLOW_FRAME_MS = 24;
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -71,13 +66,10 @@ interface Events {
   onHover(photo: Photo | null, x: number, y: number): void;
   /** A point of the scene was clicked while measuring. */
   onPoint(point: Vector3): void;
-  /**
-   * The scene is appearing: how much of the flights, how many points, and how much of the tower's
-   * height can be seen, each from 0 to 1.
-   */
-  onAppear(flown: number, points: number, height: number): void;
-  /** The scene is there. The page can come in. */
-  onArrive(): void;
+  /** Everything is ready, and the tower starts to appear. */
+  onAppear(): void;
+  /** The tower and the land are there. */
+  onBuilt(): void;
   /** The 3D model was asked for and is still on its way, or it has come. */
   onWait(waiting: boolean): void;
 }
@@ -108,14 +100,12 @@ export class Viewer {
   private framed: Photo;
   private lamp: Photo | null = null;
   private lampSince = 0;
-  private lampLength = FIRST_LAMP_MS;
   private coarse = 1.5;
   private readonly finest: number;
   /** The first seconds, until they are over. */
   private opening: Opening | null;
-  private readonly trace: Trace;
-  private loaded = 0;
-  private arrived = false;
+  private appearing = false;
+  private enteredAt = 0;
   private frames = 0;
   private dirty = true;
   private settled = false;
@@ -157,8 +147,7 @@ export class Viewer {
     // The clean model, or the one scanned from the photos for a tower without it.
     this.solidModel = clean || mesh ? { url: (clean ?? mesh)! } : null;
     this.captures = new Captures(tower, this.pipeline, () => { this.dirty = true; });
-    this.trace = new Trace(tower.photos, this.pipeline);
-    this.over.add(this.captures.group, this.trace.group);
+    this.over.add(this.captures.group);
     this.opening = new Opening(tower.height);
 
     this.rig = new Rig(this.camera, tower.center, tower.height, tower.height * 3.2);
@@ -168,12 +157,10 @@ export class Viewer {
     sizes.observe(stage);
     sizes.observe(canvas);
     this.resize();
+    this.place();
     this.listenToPointer(canvas);
     this.renderer.setAnimationLoop((now) => this.tick(now));
   }
-
-  /** How much of the tower has come in, from 0 to 1. The opening keeps pace with it. */
-  setLoaded(share: number) { this.loaded = share; }
 
   /** Stops drawing, for when the tower could not be loaded. */
   stop() { this.renderer.setAnimationLoop(null); }
@@ -189,17 +176,11 @@ export class Viewer {
     this.scene.add(this.cloud.group);
     this.frames = 0;
     this.dirty = true;
-    if (this.wanted) this.fetchModel();
+    this.enteredAt = performance.now();
   }
 
-  /** The view that the opening ends with, and what it looks at. */
-  get last(): [View, Vector3 | null] {
-    const { eye, aim } = this.rest();
-    const camera = new PerspectiveCamera();
-    camera.position.copy(eye);
-    camera.lookAt(aim);
-    return this.seen(camera);
-  }
+  /** The view now, and what it looks at. */
+  get now() { return this.seen(); }
 
   /** What of the tower a view shows. */
   readonly spots = (view: View) => spotsIn(view, this.cells, this.tower.center);
@@ -225,14 +206,12 @@ export class Viewer {
   /** Marks the photo in the capture layer, and lights what it shows. Without one, all is lit. */
   markPhoto(photo: Photo | null) {
     this.captures.mark(photo);
-    if (this.opening && !this.arrived) return;
     if ((this.ride && !this.ride.ending) || (photo === this.lamp && this.lampSince)) return;
     this.lamp = photo;
     const { lampFrom, lampTo, lampMix } = this.light;
     lampFrom.value.copy(lampTo.value);
     lampTo.value.copy(photo ? lampOf(photo) : DAYLIGHT);
-    lampMix.value = 0;
-    this.lampLength = this.lampSince ? LAMP_MS : FIRST_LAMP_MS;
+    lampMix.value = this.lampSince ? 0 : 1;                // the first one is simply on
     this.lampSince = performance.now();
   }
 
@@ -247,7 +226,7 @@ export class Viewer {
    */
   setModel(share: number) {
     this.wanted = share;
-    if (share && this.cloud) this.fetchModel();
+    if (share) this.fetchModel();
   }
 
   /** Loads the model, if that has not been done, so that it is there when it is asked for. */
@@ -286,7 +265,6 @@ export class Viewer {
       position: from.position.clone().lerp(to.position, t),
       quaternion: new Quaternion().slerpQuaternions(from.quaternion, to.quaternion, t),
     };
-    this.takeOver();
     this.light.lampTo.value.copy(lampOf(now));
     this.light.lampMix.value = 1;
     this.dirty = true;
@@ -317,23 +295,18 @@ export class Viewer {
   /** Moves the view to where the photo was taken, looking the same way. */
   flyTo(photo: Photo) {
     const { center, height } = this.tower;
-    this.takeOver();
     this.framed = photo;
     this.fly(photo.position, aimPoint(photo, center, height));
   }
 
   /** Hands the view to the person, wherever it is. */
   private grab() {
-    if ((this.opening && !this.opening.held) || this.flight || this.ride?.follow) this.rig.adopt();
-    this.takeOver();
+    if (this.flight || this.ride?.follow) this.rig.adopt();
     this.flight = null;
     if (this.ride?.ending) this.ride = null;
     if (this.ride) this.ride.follow = false;
     this.events.onGrab();
   }
-
-  /** The rest of the opening goes on without the camera. */
-  private takeOver() { if (this.opening) this.opening.held = true; }
 
   /** Closes in on a height of the tower, from the side the view is on now. */
   lookAt(point: Vector3) {
@@ -366,65 +339,41 @@ export class Viewer {
     };
   }
 
-  /** Where the opening leaves the view: the whole tower fills the stage. */
-  private rest() {
-    const { center, height } = this.tower;
+  /** Puts the view where it starts: the whole tower fills the stage. */
+  private place() {
+    const { camera, tower: { center, height } } = this;
     const aim = center.clone().setY(height * 0.5);
     const away = height / 2 / Math.tan(this.fov() / 2) * 1.3;
-    return { eye: aim.clone().add(new Vector3(0.62, 0.45, 1).setLength(away)), aim };
+    camera.position.copy(aim).add(new Vector3(0.62, 0.45, 1).setLength(away));
+    camera.lookAt(aim);
+    this.rig.adopt();
   }
 
-  /** One frame of the opening. */
+  /** One frame of the opening. It starts once nothing is left to get ready. */
   private open(opening: Opening, passed: number) {
-    const { look, trace, camera, tower: { center, height }, cloud } = this;
-    opening.step(passed / 1000, this.loaded, cloud !== null);
-    if (calm() && cloud) opening.finish();
+    const { look, solidModel: own } = this;
+    if (!this.appearing) {
+      const ready = !this.wanted || !own || own.model || own.failed;
+      if (!ready && performance.now() - this.enteredAt < WAIT_MS) return;
+      this.appearing = true;
+      this.events.onAppear();
+      return;
+    }
+    opening.step(passed / 1000);
+    if (calm()) opening.finish();
     look.risen.value = opening.risen;
     look.spread.value = opening.spread;
-    trace.draw(opening.flown);
-    trace.bright.value = opening.trace;
-    trace.ratio.value = this.renderer.getPixelRatio();
-    trace.group.visible = opening.trace > 0;
-    if (!opening.held && !this.flight) {
-      const { eye, aim } = opening.view(this.rest(), center);
-      camera.position.copy(eye);
-      camera.lookAt(aim);
-    }
-    this.frame(MathUtils.lerp(MathUtils.degToRad(OPENING_FOV), this.fov(), opening.slid));
     this.dirty = true;
-
-    const up = Math.min(opening.risen / height, 1);
-    const out = Math.min(opening.spread / this.light.fade.value.y, 1);
-    const count = this.pointCount && cloud!.countOf('tower') / this.pointCount;
-    this.events.onAppear(opening.flown, up * count + out ** 2 * (1 - count), up);
-    if (opening.at >= ARRIVES && !this.arrived) {
-      this.arrived = true;
-      this.events.onArrive();
-    }
     if (!opening.done) return;
     this.opening = null;
-    look.risen.value = look.spread.value = EVERYTHING;
-    trace.dispose();
-    if (!opening.held && !this.flight) this.rig.adopt();
+    this.events.onBuilt();
   }
 
   /** Sets the shape of the view, with a field of view in radians. */
   private frame(fov: number) {
-    const { width, height } = this.box();
-    this.camera.aspect = width / height;
+    this.camera.aspect = this.stage.clientWidth / this.stage.clientHeight;
     this.camera.fov = MathUtils.radToDeg(fov);
     this.shift(0, 0);
-  }
-
-  /** The part of the canvas that the view is centred on: all of it at first, the stage once the page is in. */
-  private box() {
-    const [stage, whole] = [this.stage.getBoundingClientRect(), this.canvas.getBoundingClientRect()];
-    const slid = this.opening?.slid ?? 1;
-    const { lerp } = MathUtils;
-    return {
-      left: lerp(whole.left, stage.left, slid), top: lerp(whole.top, stage.top, slid),
-      width: lerp(whole.width, stage.width, slid), height: lerp(whole.height, stage.height, slid), whole,
-    };
   }
 
   /** The vertical field of view, in radians, that holds the whole framed photo. */
@@ -438,7 +387,7 @@ export class Viewer {
     this.lastTick = now;
     // The first frames send millions of points to the graphics card. The opening waits for them.
     const warm = this.frames++ >= WARM_UP;
-    if (warm && this.opening) this.open(this.opening, passed);
+    if (warm && this.opening && this.cloud) this.open(this.opening, passed);
     this.flight?.(now);
     if (this.ride?.follow) {
       const near = 1 - Math.exp(-passed / FOLLOW_MS);
@@ -449,7 +398,7 @@ export class Viewer {
       const aside = facing().invert().multiply(this.camera.quaternion).slerp(new Quaternion(), near);
       this.camera.position.copy(flightPath(this.camera.position, eye, this.tower.center)(near));
       this.camera.quaternion.copy(facing()).multiply(aside);
-    } else if (!this.flight && (!this.opening || this.opening.held)) {
+    } else if (!this.flight) {
       this.rig.step(Math.min(passed, 100));
     }
     this.camera.updateMatrixWorld();
@@ -467,7 +416,7 @@ export class Viewer {
       this.movedAt = now;
       this.settled = false;
     }
-    if (moved > 0 && this.arrived) this.events.onMove(...this.seen());
+    if (moved > 0 && this.appearing) this.events.onMove(...this.seen());
     if (!this.settled && now - this.movedAt > SETTLE_MS) {
       this.settled = true;
       const [view, target] = this.seen();
@@ -487,7 +436,7 @@ export class Viewer {
     if (this.dirty || this.pipeline.unfinished) {
       const ratio = this.renderer.getPixelRatio();
       const { camera, scene, over, shift, pipeline, dirty } = this;
-      const perMetre = this.box().height * ratio / 2 / Math.tan(MathUtils.degToRad(camera.fov) / 2);
+      const perMetre = this.stage.clientHeight * ratio / 2 / Math.tan(MathUtils.degToRad(camera.fov) / 2);
       this.cloud?.choose({ camera, perMetre, smallest: ratio, apart: moving ? this.coarse : STILL * this.finest });
       pipeline.blur(camera, this.tower.center, this.lens * perMetre);
       pipeline.render(scene, over, camera, !dirty, shift);
@@ -507,14 +456,14 @@ export class Viewer {
     const { sweep, look, solidModel: own, opening } = this;
     // The opening shows the points first.
     const early = opening !== null && opening.at < TURNS;
-    this.changing = sweep.step(early ? 0 : this.wanted, !!own?.model, opening ? passed * OPENING_PACE : passed, calm());
+    this.changing = sweep.step(early ? 0 : this.wanted, !!own?.model, passed, calm());
     if (this.changing) {
       look.modelFront.value = sweep.model;
       if (own?.model) own.model.scene.visible = sweep.used;
       this.dirty = true;
     }
     const needed = this.wanted > 0 && !!own && !own.model && !own.failed;
-    const waiting = needed && this.arrived;
+    const waiting = needed && !opening;
     if (waiting !== this.waiting) this.events.onWait(this.waiting = waiting);
 
     // Never while something moves, unless the person is waiting for it.
@@ -538,10 +487,11 @@ export class Viewer {
     if (this.captures.step(calm() ? Infinity : Math.min(passed, 100))) this.dirty = true;
     const { lampMix } = this.light;
     if (lampMix.value < 1) {
-      lampMix.value = calm() ? 1 : MathUtils.smoothstep(now - this.lampSince, 0, this.lampLength);
+      lampMix.value = calm() ? 1 : MathUtils.smoothstep(now - this.lampSince, 0, LAMP_MS);
       this.dirty = true;
     }
-    if (this.cloud?.stream()) this.dirty = true;
+    // Sending more points to the graphics card would interrupt the opening.
+    if (!this.opening && this.cloud?.stream()) this.dirty = true;
   }
 
   private seen(camera = this.camera): [View, Vector3 | null] {
@@ -558,10 +508,10 @@ export class Viewer {
 
   /** Centres the view on the stage, and moves the picture by a part of a pixel. */
   private readonly shift: Shift = (x, y) => {
-    const box = this.box();
+    const [box, whole] = [this.stage.getBoundingClientRect(), this.canvas.getBoundingClientRect()];
     const ratio = this.renderer.getPixelRatio();
     this.camera.setViewOffset(box.width, box.height,
-      box.whole.left - box.left + x / ratio, box.whole.top - box.top + y / ratio, box.whole.width, box.whole.height);
+      whole.left - box.left + x / ratio, whole.top - box.top + y / ratio, whole.width, whole.height);
   };
 
   private resize() {

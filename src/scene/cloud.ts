@@ -43,19 +43,19 @@ const VERTEX = /* glsl */`
     vec3 world = origin + spot.xyz * unit;
     if (replaced(world, chance())) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
 
-    // The tower rises point by point, each one white at first. Then the land comes out of the dark
-    // from its foot. Nothing moves: every point appears where it belongs.
+    // The tower builds itself from the ground up: its points settle into place. Then the land comes
+    // out of the dark from its foot.
     float past = isTower > 0.5
-      ? (risen - world.y - pow(chance(), 0.4) * 9.0) / 9.0
-      : (spread - distance(world.xz, center.xz)) / (12.0 + spread * 0.35) - chance() * 0.3;
+      ? (risen - world.y - chance() * 10.0) / 10.0
+      : (spread - distance(world.xz, center.xz)) / 60.0 - chance() * 0.3;
     if (past <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
-    float shown = min(past, 1.0);
+    float shown = 1.0 - pow(1.0 - min(past, 1.0), 3.0);
+    world.y += (1.0 - shown) * 2.0 * isTower;
 
     vec4 seen = viewMatrix * vec4(world, 1.0);
     gl_Position = projectionMatrix * seen;
     gl_PointSize = clamp(wide * perMetre / -seen.z, widthLimits.x, widthLimits.y);
-    vec3 color = colorOf(spot.w);
-    vColor = vec4(isTower > 0.5 ? mix(vec3(1.0), color, sqrt(shown)) : color * sqrt(shown), isTower);
+    vColor = vec4(colorOf(spot.w) * sqrt(shown), isTower);
   }
 `;
 
@@ -238,8 +238,6 @@ export class CloudView {
     this.parts = { tower: draw('tower'), surroundings: draw('surroundings') };
     this.group.add(...PARTS.map((part) => this.parts[part].group));
   }
-
-  countOf(part: Part) { return this.scan.clouds[part].count; }
 
   /** How many points the last picture used. */
   get drawn() { return this.parts.tower.drawn + this.parts.surroundings.drawn; }

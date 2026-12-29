@@ -246,37 +246,13 @@ body.playing #frame img:not(.shown) { transition-delay: 0.12s; transition-durati
 #strip:focus-visible { outline: none; }
 #console:has(#strip:focus-visible) #flight-names span { color: var(--white); }
 
-/* ---- The opening ---- */
-
-/* At first there is only the scene and the name. The numbers appear as they start to count. Once the
-   tower stands, the scene darkens at the sides and the controls come in. Then a line runs from the
-   tower to the right, and the matching photo opens from where it lands. */
-h1 { animation: appear 0.8s 0.1s backwards; }
-@keyframes appear { from { opacity: 0; } }
-#facts span { transition: opacity 0.5s; }
-#facts span:not(.shown) { opacity: 0; }
-#facts b { display: inline-block; font-variant-numeric: tabular-nums; }
-#shade { transition: opacity 1.4s; }
-#view, #console { transition: opacity 0.8s 0.25s; }
-body.loading :is(#shade, #view, #console) { opacity: 0; }
-body.loading :is(#view, #console, #panel) { pointer-events: none; }
+/* While the tower loads there is only the name, and a line along the top of the window that fills up.
+   Then the page is simply there, and the photo as soon as it has loaded.
+   The line between the two waits until the tower stands. */
+#top::after { content: ''; position: fixed; top: 0; left: 0; width: 100%; height: 1px; background: #fff; scale: var(--loaded, 0) 1; transform-origin: left; transition: scale 0.3s; }
+body:not(.loading) #top::after { display: none; }
+body.loading :is(#shade, #view, #console, #facts), :is(body.loading, body:not(.matched)) :is(#panel, #link, #aim), body.building :is(#link, #aim) { visibility: hidden; }
 body.failed :is(#view, #console) { display: none; }
-#link line { stroke-dasharray: 1; transition: stroke-dashoffset 0.6s 0.55s cubic-bezier(0.5, 0, 0.2, 1); }
-#aim { transition: opacity 0.3s 0.4s, scale 0.5s 0.4s cubic-bezier(0.23, 1, 0.32, 1); }
-#frame { clip-path: inset(0 round var(--radius)); transition: clip-path 0.9s 1.05s cubic-bezier(0.65, 0, 0.1, 1); }
-#about { transition: opacity 0.6s 1.45s; }
-#others h3, #others li { transition: opacity 0.6s calc(1.6s + var(--nth, 0) * 0.09s); }
-/* Also hides photos that are put in meanwhile. */
-#angles { transition: opacity 0.2s 1.5s; }
-#others li:nth-child(2) { --nth: 1; }
-#others li:nth-child(3) { --nth: 2; }
-#others li:nth-child(4) { --nth: 3; }
-:is(body.loading, body:not(.matched)) {
-  & #link line { stroke-dashoffset: 1; }
-  & #aim { opacity: 0; scale: 2; }
-  & #frame { clip-path: inset(0 calc(100% - var(--at, 50%)) 0 var(--at, 50%) round var(--radius)); }
-  & :is(#about, #others h3, #angles, #others li) { opacity: 0; }
-}
 
 /* Pointing at one of a group quiets the others. */
 #others ul:hover button:not(:hover) { opacity: 0.5; }
@@ -313,5 +289,5 @@ body.failed :is(#view, #console) { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, ::after { transition: none !important; animation: none !important; }
+  *, ::after { transition: none !important; }
 }

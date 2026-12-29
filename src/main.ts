@@ -65,10 +65,10 @@ async function load() {
 }
 
 const panel = new Panel();
-/** The photo comes in with the page, or as soon after it as it has loaded. Its box is never empty. */
+/** The photo is there with the page, or as soon after it as it has loaded. Its box is never empty. */
 panel.onFirst = () => document.body.classList.add('matched');
 
-/** Sets everything up. The scene starts to appear at once, and the page follows once the tower stands. */
+/** Sets everything up. The page shows once the tower is ready to appear. */
 function start(tower: Tower) {
   const { photos, center } = tower;
   const { mesh, clean, download, cleanDownload } = tower.model ?? {};
@@ -182,22 +182,8 @@ function start(tower: Tower) {
       ruler.add(point);
       document.body.classList.add('measured');
     },
-    onAppear(flown, points, height) {
-      const values = [
-        String(Math.round(flown * photos.length)),
-        `${(points * viewer.pointCount / 1e6).toFixed(1)}M`,
-        `${Math.round(height * tower.height)} m`,
-      ];
-      facts.forEach(({ fact, value }, i) => {
-        if (value.textContent !== values[i]) value.textContent = values[i]!;
-        fact.classList.toggle('shown', parseFloat(values[i]!) > 0);
-      });
-    },
-    onArrive() {
-      document.body.classList.remove('loading');
-      strip.enter();
-      refresh();
-    },
+    onAppear: () => document.body.classList.remove('loading'),
+    onBuilt: () => document.body.classList.remove('building'),
     onWait: (waiting) => document.body.classList.toggle('waiting', waiting),
     onHover(photo, x, y) {
       const hint = element<HTMLElement>('#hint');
@@ -316,15 +302,6 @@ function start(tower: Tower) {
     },
   });
 
-  // The numbers count up as the scene appears.
-  const facts = [tower.source === 'made-up' ? 'placeholder photos' : 'photos', 'points', 'tall'].map((name) => {
-    const fact = document.createElement('span');
-    const value = document.createElement('b');
-    fact.append(value, name);
-    return { fact, value };
-  });
-  element('#facts').replaceChildren(...facts.map(({ fact }) => fact));
-
   const file = clean ? cleanDownload : download;
   const link = element<HTMLAnchorElement>('#download');
   link.hidden = !file;
@@ -389,12 +366,23 @@ function start(tower: Tower) {
   });
 
   return {
-    onLoad: (share: number) => viewer.setLoaded(share),
+    onLoad: (share: number) => document.body.style.setProperty('--loaded', String(share)),
     stop: () => viewer.stop(),
     enter(scan: Scan) {
       viewer.enter(scan);
-      // Picks the photo for the view the opening ends with, so that it is there in time.
-      const [view, target] = viewer.last;
+      const facts: [string, string][] = [
+        [`${(viewer.pointCount / 1e6).toFixed(1)}M`, 'points'],
+        [String(photos.length), tower.source === 'made-up' ? 'placeholder photos' : 'photos'],
+        [`${Math.round(tower.height)} m`, 'tall'],
+      ];
+      element('#facts').replaceChildren(...facts.map(([value, name]) => {
+        const fact = document.createElement('span');
+        const bold = document.createElement('b');
+        bold.textContent = value;
+        fact.append(bold, name);
+        return fact;
+      }));
+      const [view, target] = viewer.now;
       seen = { view, target };
       refresh();
     },

@@ -1,65 +1,28 @@
-import { Vector3 } from 'three';
 import { expect, test } from 'vitest';
 import { EVERYTHING, Opening } from '../src/scene/opening.ts';
 
-const HEIGHT = 60;
-const center = new Vector3(3, 0, -2);
-const last = { eye: new Vector3(60, 65, 90), aim: new Vector3(3, 30, -2) };
-const FRAME = 1 / 60;
-
-/** Plays the opening, with everything loaded after a number of seconds. */
-function play(loadedAfter: number, each: (opening: Opening, time: number) => void = () => {}, frame = FRAME) {
-  const opening = new Opening(HEIGHT);
+function play(frame: number, each: (opening: Opening) => void = () => {}) {
+  const opening = new Opening(60);
   let time = 0;
-  while (!opening.done && time < 120) {
+  while (!opening.done && time < 60) {
     time += frame;
-    opening.step(frame, Math.min(time / loadedAfter, 1), time >= loadedAfter);
-    each(opening, time);
+    opening.step(frame);
+    each(opening);
   }
   return { opening, time };
 }
 
-test('the flights keep pace with a slow download, and the tower waits for all of it', () => {
-  play(10, (opening, time) => {
-    if (time < 10) {
-      expect(opening.at).toBeLessThan(0);
-      expect(opening.flown).toBeLessThanOrEqual(time / 10 + 1e-9);
-      expect(opening.risen).toBe(0);
-      expect(opening.spread).toBe(0);
-    }
+test('the tower and the land only ever grow, and everything is there after three seconds', () => {
+  let [risen, spread] = [0, 0];
+  const { opening, time } = play(1 / 60, (now) => {
+    expect(now.risen).toBeGreaterThanOrEqual(risen);
+    expect(now.spread).toBeGreaterThanOrEqual(spread);
+    [risen, spread] = [now.risen, now.spread];
   });
-});
-
-test('it is over within seven seconds when everything is there at once', () => {
-  expect(play(0.01).time).toBeLessThan(7);
-});
-
-test('it ends with everything in sight, the page in place and the view where it should rest', () => {
-  const { opening } = play(1);
-  expect([opening.risen, opening.spread, opening.slid, opening.trace]).toEqual([EVERYTHING, EVERYTHING, 1, 0]);
-  const { eye, aim } = opening.view(last, center);
-  expect(eye.distanceTo(last.eye)).toBeLessThan(1e-6);
-  expect(aim.distanceTo(last.aim)).toBeLessThan(1e-6);
-});
-
-test('the view never jumps, stays above ground and out of the steel', () => {
-  for (const loadedAfter of [0.01, 4, 60]) {
-    let before: Vector3 | null = null;
-    play(loadedAfter, (opening) => {
-      const { eye } = opening.view(last, center);
-      if (before) expect(eye.distanceTo(before)).toBeLessThan(2.5);
-      expect(eye.y).toBeGreaterThan(1.5);
-      expect(Math.hypot(eye.x - center.x, eye.z - center.z)).toBeGreaterThan(15);
-      before = eye;
-    });
-  }
+  expect(time).toBeLessThan(3);
+  expect([opening.risen, opening.spread]).toEqual([EVERYTHING, EVERYTHING]);
 });
 
 test('a computer that draws two frames a second is not kept waiting', () => {
-  expect(play(0.01, undefined, 0.5).time).toBeLessThan(21);
-});
-
-test('taking hold of the view hurries it along', () => {
-  const free = play(1).time;
-  expect(play(1, (opening) => { if (opening.at > 1) opening.held = true; }).time).toBeLessThan(free - 1.5);
+  expect(play(0.5).time).toBeLessThan(7);
 });

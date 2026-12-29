@@ -15,41 +15,13 @@ const LINES = 8;
 const UNFOLD_MS = 1100;
 const FOLD_MS = 260;
 
-export interface Behind { depth: IUniform<DepthTexture | null>; resolution: IUniform<Vector2> }
+interface Behind { depth: IUniform<DepthTexture | null>; resolution: IUniform<Vector2> }
 
-export const HIDDEN = /* glsl */`
+const HIDDEN = /* glsl */`
   uniform highp sampler2D depth;
   uniform vec2 resolution;
   bool hidden() { return gl_FragCoord.z > texture2D(depth, gl_FragCoord.xy / resolution).x + 1e-7; }
 `;
-/**
- * For lines and dots over the scene. The alpha they leave tells the pipeline that this is no part of
- * the scene: below 0, and as far below as the line is strong.
- */
-export const OVERLAID = {
-  transparent: true,
-  depthWrite: false,
-  blending: CustomBlending,
-  blendSrc: SrcAlphaFactor,
-  blendDst: OneMinusSrcAlphaFactor,
-  blendEquationAlpha: ReverseSubtractEquation,
-  blendSrcAlpha: OneFactor,
-  blendDstAlpha: OneMinusSrcAlphaFactor,
-} as const;
-
-/** The line each flight followed, as pairs of points. Gaps in a flight are left open. */
-export function route(photos: Photo[]): { at: Vector3; order: number }[] {
-  const pairs: { at: Vector3; order: number }[] = [];
-  for (let i = 1; i < photos.length; i++) {
-    const [a, b] = [photos[i - 1]!, photos[i]!];
-    if (a.flight === b.flight && a.position.distanceTo(b.position) < 12) {
-      const order = i / photos.length;
-      pairs.push({ at: a.position, order }, { at: b.position, order });
-    }
-  }
-  return pairs;
-}
-
 /** How far a photo has unfolded. Photos follow one another in the order they were taken. */
 const GROWN = /* glsl */`
   uniform float unfolded;
@@ -136,7 +108,16 @@ export class Captures {
 
     this.lines = new LineSegments(new BufferGeometry(), new ShaderMaterial({
       uniforms: { ...behind, unfolded: this.unfolded },
-      ...OVERLAID,
+      transparent: true,
+      depthWrite: false,
+      // The alpha it leaves tells the pipeline that this is no part of the scene: below 0, and as
+      // far below as the line is strong.
+      blending: CustomBlending,
+      blendSrc: SrcAlphaFactor,
+      blendDst: OneMinusSrcAlphaFactor,
+      blendEquationAlpha: ReverseSubtractEquation,
+      blendSrcAlpha: OneFactor,
+      blendDstAlpha: OneMinusSrcAlphaFactor,
       vertexShader: /* glsl */`
         ${GROWN}
         attribute float strength;
@@ -153,13 +134,13 @@ export class Captures {
           gl_FragColor = vec4(vec3(1.0), vStrength * (hidden() ? 0.12 : 1.0));
         }`,
     }));
-    const paths = route(photos);
-    const total = count * LINES + paths.length;
+    const route = this.route();
+    const total = count * LINES + route.length;
     const position = new BufferAttribute(new Float32Array(total * 3), 3);
     const strength = new BufferAttribute(new Float32Array(total), 1);
     const order = new BufferAttribute(new Float32Array(total), 1);
     for (let i = 0; i < count * LINES; i++) order.setX(i, Math.floor(i / LINES) / count);
-    paths.forEach(({ at: p, order: turn }, i) => {
+    route.forEach(({ at: p, order: turn }, i) => {
       order.setX(count * LINES + i, turn);
       position.setXYZ(count * LINES + i, p.x, p.y, p.z);
       strength.setX(count * LINES + i, 0.3);
@@ -231,6 +212,19 @@ export class Captures {
     if (!this.wanted) return null;
     const hit = raycaster.intersectObject(this.cards, false).find((h) => !this.hidden.has(h.instanceId!));
     return hit ? this.photos[hit.instanceId!]! : null;
+  }
+
+  /** The line each flight followed, as pairs of points. Gaps in a flight are left open. */
+  private route(): { at: Vector3; order: number }[] {
+    const pairs: { at: Vector3; order: number }[] = [];
+    for (let i = 1; i < this.photos.length; i++) {
+      const [a, b] = [this.photos[i - 1]!, this.photos[i]!];
+      if (a.flight === b.flight && a.position.distanceTo(b.position) < 12) {
+        const order = i / this.photos.length;
+        pairs.push({ at: a.position, order }, { at: b.position, order });
+      }
+    }
+    return pairs;
   }
 
   private refresh(changed: (Photo | null)[]) {

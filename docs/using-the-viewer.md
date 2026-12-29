@@ -4,9 +4,9 @@ Open it at [tower.moiz.fyi](https://tower.moiz.fyi), or [run it yourself](../REA
 
 ## The opening
 
-While the tower loads, the drone's flights draw themselves, one light for each photo. Then the points of the tower
-rise, turn into the 3D model, and the page comes in with the matching photo. Drag or scroll at any time to take over.
-With reduced motion turned on in the system settings, everything is there at once.
+A line along the top fills up while the tower loads. Then the tower builds itself out of points, the land fills in
+around it, and it settles into the 3D model. You can turn and zoom from the start. With reduced motion turned on in
+the system settings, everything is there at once.
 
 ## Moving around
 

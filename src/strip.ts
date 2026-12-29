@@ -10,8 +10,6 @@ const TALL = 36;
 const STUB = 3;
 /** How quickly bars rise and fall. */
 const EASE_MS = 90;
-/** How long the row takes to come in, from the first photo to the last. */
-const ENTER_MS = 900;
 
 interface Events {
   /** `at` counts photos and may fall between two of them. */
@@ -42,7 +40,6 @@ export class Strip {
   private playedAt = 0;
   private drawnAt = 0;
   private awake = false;
-  private enteredAt = -Infinity;
 
   constructor(photos: Photo[], events: Events) {
     this.photos = photos;
@@ -72,14 +69,6 @@ export class Strip {
   /** How good each photo is for the view now, from 0 to 1. */
   rate(goals: ArrayLike<number>) {
     this.goals = goals;
-    this.wake();
-  }
-
-  /** Lets the bars come in one after another, in the order the photos were taken. */
-  enter() {
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    this.enteredAt = performance.now();
-    this.heights.fill(0);
     this.wake();
   }
 
@@ -186,9 +175,8 @@ export class Strip {
     const { canvas, heights, goals } = this;
     const near = 1 - Math.exp(-Math.max(now - this.drawnAt, 1) / EASE_MS);
     this.drawnAt = now;
-    const count = Math.min(Math.floor((now - this.enteredAt) / ENTER_MS * heights.length), heights.length);
-    let furthest = count < heights.length ? 1 : 0;
-    for (let i = 0; i < count; i++) {
+    let furthest = 0;
+    for (let i = 0; i < heights.length; i++) {
       const left = goals[i]! - heights[i]!;
       heights[i]! += left * near;
       furthest = Math.max(furthest, Math.abs(left));
@@ -205,7 +193,6 @@ export class Strip {
       context.fillRect(Math.round(place * ratio - wide / 2), floor - tall, wide, tall);
     };
     heights.forEach((good, i) => {
-      if (i >= count) return;
       const tall = Math.round((STUB + good * (TALL * 0.86 - STUB)) * ratio);
       bar(this.places[i]!, tall, i === this.peeked ? 1 : 0.3 + good * 0.5);
     });
