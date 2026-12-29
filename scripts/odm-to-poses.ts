@@ -38,7 +38,7 @@ const NEAR = existsSync(farFile) ? 50 : 78;
 const TOWER = 9;
 /** Farther away than this the photos see things too flat to place well. */
 const FAR = 400;
-const LIMITS = { tower: 4_000_000, surroundings: 5_000_000 };
+const LIMITS = { tower: 12_000_000, surroundings: 5_000_000 };
 
 const dji = JSON.parse(await readFile(`${out}poses.json`, 'utf8')) as PosesFile;
 const [reconstruction] = JSON.parse(
