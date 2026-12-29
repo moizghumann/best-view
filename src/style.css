@@ -97,10 +97,10 @@ body.measuring #canvas { cursor: crosshair; }
 
 /* The scene sinks into the dark towards the sides that carry text. The steps follow a curve, so no edge shows. */
 #shade {
-  --deep: rgb(15 15 15 / 0.82);
-  --mid: rgb(15 15 15 / 0.56);
-  --thin: rgb(15 15 15 / 0.2);
-  --none: rgb(15 15 15 / 0);
+  --deep: rgb(12 12 12 / 0.96);
+  --mid: rgb(12 12 12 / 0.74);
+  --thin: rgb(12 12 12 / 0.28);
+  --none: rgb(12 12 12 / 0);
   --from: calc(var(--side) + var(--margin));
   position: fixed;
   inset: 0;
@@ -108,8 +108,8 @@ body.measuring #canvas { cursor: crosshair; }
   pointer-events: none;
   background:
     linear-gradient(to left, var(--deep) var(--from), var(--mid) calc(var(--from) + 56px), var(--thin) calc(var(--from) + 136px), var(--none) calc(var(--from) + 220px)),
-    linear-gradient(to top, var(--deep) 32px, var(--mid) 88px, var(--thin) 136px, var(--none) 190px),
-    linear-gradient(to bottom, var(--mid) 24px, var(--thin) 72px, var(--none) 120px);
+    linear-gradient(to top, var(--deep) 72px, var(--mid) 116px, var(--thin) 168px, var(--none) 230px),
+    linear-gradient(to bottom, rgb(12 12 12 / 0.56) 24px, rgb(12 12 12 / 0.2) 72px, var(--none) 120px);
 }
 
 /* The same ring marks the middle of the 3D view and that spot in the photo. A line joins them. */
