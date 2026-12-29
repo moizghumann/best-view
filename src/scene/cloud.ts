@@ -71,7 +71,9 @@ const FRAGMENT = /* glsl */`
 
 /** The width of a point, as a share of the distance to its neighbours, and its limits in metres. */
 const COVER = 1.5;
-const WIDTHS: Record<Part, [number, number]> = { tower: [0.02, 0.12], surroundings: [0.03, 0.9] };
+const WIDTHS: Record<Part, [number, number]> = { tower: [0.0144, 0.12], surroundings: [0.03, 0.9] };
+/** How much further apart than usual the points of a tile can lie, so that thin steel has no holes. */
+const UNEVEN: Record<Part, number> = { tower: 1.2, surroundings: 1 };
 
 interface Tile {
   start: number;
@@ -114,7 +116,7 @@ class DrawnCloud {
       at += size;
       return {
         start, count, sphere: new Sphere(new Vector3(...center), radius), have: LEVELS[0][1], asked: 1,
-        gap: MathUtils.clamp(gap, WIDTHS[part][0] / COVER, WIDTHS[part][1] / COVER), spread: 1, away: Infinity,
+        gap: MathUtils.clamp(gap * UNEVEN[part], WIDTHS[part][0] / COVER, WIDTHS[part][1] / COVER), spread: 1, away: Infinity,
       };
     });
     gl.bindBuffer(gl.ARRAY_BUFFER, null);
