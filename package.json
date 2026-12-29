@@ -13,7 +13,8 @@
     "plot": "node scripts/plot-poses.ts",
     "reconstruct": "scripts/reconstruct.sh",
     "odm": "node scripts/odm-to-poses.ts",
-    "pack": "node --max-old-space-size=12000 scripts/pack.ts"
+    "pack": "node --max-old-space-size=12000 scripts/pack.ts",
+    "site": "node scripts/site.ts"
   },
   "dependencies": {
     "@fontsource-variable/geist-mono": "^6.0.1",

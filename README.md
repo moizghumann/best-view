@@ -42,6 +42,14 @@ It cuts the points into tiles that arrive as the view needs them, in under a thi
 with none left out, and makes lighter copies of the 3D model and the photos. Without it the app
 still works, from the full files.
 
+To put it online:
+
+    npm run site
+
+This fills `site/` with the app and only the files it streams, each under the 25 MB that Cloudflare
+takes. Zooming in uses full-size photos when they are in `public/tower/photos-web` as WebP. The live
+copy is https://tower.moiz.fyi, served by the Cloudflare Worker `best-view-tower`.
+
 The app then shows the real tower. Pick Photo to put a photo on top of the tower from
 where it was taken, and check that the two line up.
 
