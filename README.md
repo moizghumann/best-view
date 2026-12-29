@@ -21,6 +21,16 @@ and then:
 
 `tower` in place of `full` uses fewer photos and is done in an hour or two.
 
+OpenDroneMap is made for land, and a steel lattice is mostly gaps. For a sharper tower, with its
+struts and antennas apart, go on from a finished `full` run:
+
+    scripts/flatten.sh full            # the photos without lens distortion, at full size
+    scripts/tower-points.sh full 1     # points on the tower alone, in more detail
+    scripts/tower-mesh.sh full tower-1 # a 3D model built from those points
+    node --max-old-space-size=12000 scripts/odm-to-poses.ts full tower-1 full
+
+The last word is the run that the surroundings come from, `full` or `tower`.
+
 The app then shows the real tower. Pick Photo to put a photo on top of the tower from
 where it was taken, and check that the two line up.
 
