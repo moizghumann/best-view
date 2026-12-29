@@ -43,21 +43,19 @@ const VERTEX = /* glsl */`
     vec3 world = origin + spot.xyz * unit;
     if (replaced(world, chance())) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
 
-    // The tower draws itself from the ground up, then the land spreads out from its foot.
-    float shown = 1.0;
-    if (reveal < 20.0) {
-      float wait = isTower > 0.5
-        ? world.y / towerHeight * 1.3
-        : 0.7 + distance(world.xz, center.xz) / 250.0 * 2.4;
-      shown = 1.0 - pow(1.0 - clamp((reveal - wait - chance() * 0.35) / 0.55, 0.0, 1.0), 3.0);
-      if (shown <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
-      world.y -= (1.0 - shown) * 2.0;
-    }
+    // The tower rises point by point, each one white at first. Then the land comes out of the dark
+    // from its foot. Nothing moves: every point appears where it belongs.
+    float past = isTower > 0.5
+      ? (risen - world.y - pow(chance(), 0.4) * 9.0) / 9.0
+      : (spread - distance(world.xz, center.xz)) / (12.0 + spread * 0.35) - chance() * 0.3;
+    if (past <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+    float shown = min(past, 1.0);
 
     vec4 seen = viewMatrix * vec4(world, 1.0);
     gl_Position = projectionMatrix * seen;
     gl_PointSize = clamp(wide * perMetre / -seen.z, widthLimits.x, widthLimits.y);
-    vColor = vec4(colorOf(spot.w) * sqrt(shown), isTower);
+    vec3 color = colorOf(spot.w);
+    vColor = vec4(isTower > 0.5 ? mix(vec3(1.0), color, sqrt(shown)) : color * sqrt(shown), isTower);
   }
 `;
 
@@ -84,7 +82,7 @@ interface Tile {
   /** Blocks on the graphics card, and levels that are on their way or there. */
   have: number;
   asked: number;
-  /** Pixels between neighbouring points in the last still view, and whether it was in view. */
+  /** Pixels between neighbouring points in the last still view, and whether it was drawn. */
   spread: number;
   away: number;
 }
@@ -161,18 +159,14 @@ class DrawnCloud {
     tile.have = to;
   }
 
-  /** Whether a model stands in for a whole tile, so that none of its points needs a look. */
+  /** Whether the model stands in for a whole tile, so that none of its points needs a look. */
   private replaced({ center: { x, y, z }, radius }: Sphere): boolean {
-    const { center, modelFront, scanFront, cleanReach, scanReach } = this.look;
+    const { center, modelFront, modelReach } = this.look;
     if (y + radius + BAND > modelFront.value) return false;
-    const reaches = [
-      ...(y + radius + BAND > scanFront.value ? [cleanReach.value] : []),
-      ...(y - radius - BAND < scanFront.value ? [scanReach.value] : []),
-    ];
     const out = Math.hypot(x - center.value.x, z - center.value.z) + radius;
     const storey = (at: number) => MathUtils.clamp(Math.floor(at), 0, FLOORS - 1);
     for (let at = storey(y - radius); at <= storey(y + radius); at++) {
-      if (reaches.some((reach) => reach[at]! <= out)) return false;
+      if (modelReach.value[at]! <= out) return false;
     }
     return true;
   }
@@ -187,12 +181,12 @@ class DrawnCloud {
     const eye = camera.position;
     for (const tile of this.tiles) {
       const { sphere, start, count, have, gap } = tile;
-      const seen = frustum.intersectsSphere(sphere);
+      const seen = frustum.intersectsSphere(sphere) && !this.replaced(sphere);
       const away = Math.max(sphere.center.distanceTo(eye) - sphere.radius, 0.5);
       const spread = gap * perMetre / away;
       tile.spread = spread;
       tile.away = seen ? away : Infinity;
-      if (!seen || this.replaced(sphere)) continue;
+      if (!seen) continue;
       // As many blocks as leave the points far enough apart, each point wider for the missing ones.
       const blocks = MathUtils.clamp(Math.ceil((spread / apart) ** 2 * BLOCKS), 1, have);
       // Points of nearly the same width are drawn together.
@@ -244,6 +238,8 @@ export class CloudView {
     this.parts = { tower: draw('tower'), surroundings: draw('surroundings') };
     this.group.add(...PARTS.map((part) => this.parts[part].group));
   }
+
+  countOf(part: Part) { return this.scan.clouds[part].count; }
 
   /** How many points the last picture used. */
   get drawn() { return this.parts.tower.drawn + this.parts.surroundings.drawn; }

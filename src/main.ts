@@ -56,20 +56,18 @@ async function load() {
   if (!tower) {
     throw new Error(`There is no tower data at ${BASE}. Run "npm run placeholder" to make some.`);
   }
-  start(tower, await loadScan(tower, (share) => {
-    panel.say(`Loading the tower, ${Math.round(share * 100)}%`);
-    document.body.style.setProperty('--loaded', String(share));
-  }));
+  const { onLoad, enter } = start(tower);
+  enter(await loadScan(tower, onLoad));
 }
 
 const panel = new Panel();
+/** The photo comes in with the page, or as soon after it as it has loaded. Its box is never empty. */
+panel.onFirst = () => document.body.classList.add('matched');
 
-function start(tower: Tower, scan: Scan) {
-  document.body.classList.remove('loading');
+/** Sets everything up. The scene starts to appear at once, and the page follows once the tower stands. */
+function start(tower: Tower) {
   const { photos, center } = tower;
   const { mesh, clean, download, cleanDownload } = tower.model ?? {};
-  /** Which 3D model to show: the clean one, built to match the photos, or the one scanned from them. */
-  let built = clean !== undefined;
   let seen: { view: View; target: Vector3 | null } | null = null;
   let best: Photo | null = null;
   /** A photo the person opened. It stays until released or flown to. */
@@ -155,7 +153,7 @@ function start(tower: Tower, scan: Scan) {
   };
   panel.onDraw = joinRings;
 
-  const viewer = new Viewer(element('#canvas'), element('#stage'), tower, scan, {
+  const viewer = new Viewer(element('#canvas'), element('#stage'), tower, {
     onMove(view, target) {
       ruler.draw();
       seen = { view, target };
@@ -179,6 +177,22 @@ function start(tower: Tower, scan: Scan) {
     onPoint(point) {
       ruler.add(point);
       document.body.classList.add('measured');
+    },
+    onAppear(flown, points, height) {
+      const values = [
+        String(Math.round(flown * photos.length)),
+        `${(points * viewer.pointCount / 1e6).toFixed(1)}M`,
+        `${Math.round(height * tower.height)} m`,
+      ];
+      facts.forEach(({ fact, value }, i) => {
+        if (value.textContent !== values[i]) value.textContent = values[i]!;
+        fact.classList.toggle('shown', parseFloat(values[i]!) > 0);
+      });
+    },
+    onArrive() {
+      document.body.classList.remove('loading');
+      strip.enter();
+      refresh();
     },
     onWait: (waiting) => document.body.classList.toggle('waiting', waiting),
     onHover(photo, x, y) {
@@ -242,9 +256,9 @@ function start(tower: Tower, scan: Scan) {
   const hasModel = mesh !== undefined || clean !== undefined;
   const solid: [string, string][] = hasModel ? [['3D model', 'model']] : [];
   const showModel = (value: number) => {
-    if (hasModel) viewer.setModel(!built, Math.min(value / 0.5, 1));
+    if (hasModel) viewer.setModel(Math.min(value / 0.5, 1));
   };
-  const material = new Material([['Points', 'points'], ...solid, ['Photo', 'photo']], (value) => {
+  const material = new Material([['Points', 'points'], ...solid, ['Photo', 'photo']], hasModel ? 1 : 0, (value) => {
     showModel(value);
     if (value > material.last) {
       if (!laid && !material.leaving) {
@@ -298,36 +312,22 @@ function start(tower: Tower, scan: Scan) {
     },
   });
 
-  const facts: [string, string][] = [
-    [`${(viewer.pointCount / 1e6).toFixed(1)}M`, 'points'],
-    [String(photos.length), tower.source === 'made-up' ? 'placeholder photos' : 'photos'],
-    [`${Math.round(tower.height)} m`, 'tall'],
-  ];
-  element('#facts').replaceChildren(...facts.map(([value, name]) => {
+  // The numbers count up as the scene appears.
+  const facts = [tower.source === 'made-up' ? 'placeholder photos' : 'photos', 'points', 'tall'].map((name) => {
     const fact = document.createElement('span');
-    const bold = document.createElement('b');
-    bold.textContent = value;
-    fact.append(bold, name);
-    return fact;
-  }));
+    const value = document.createElement('b');
+    fact.append(value, name);
+    return { fact, value };
+  });
+  element('#facts').replaceChildren(...facts.map(({ fact }) => fact));
+
+  const file = clean ? cleanDownload : download;
   const link = element<HTMLAnchorElement>('#download');
-  /** Offers the model on screen to download, and shows it when a model is on. */
-  const pickModel = (clean: boolean) => {
-    built = clean;
-    const file = built ? cleanDownload : download;
-    // It keeps its place when only the other model can be downloaded, so that the bar never moves.
-    link.hidden = !cleanDownload && !download;
-    link.ariaDisabled = String(!file);
-    if (file) link.href = towerFileUrl(BASE, file); else link.removeAttribute('href');
-    element<HTMLInputElement>(built ? '#clean' : '#scanned').checked = true;
-    showModel(material.value);
-  };
-  pickModel(built);
-  element<HTMLElement>('#build').hidden = !clean || !mesh;
+  link.hidden = !file;
+  if (file) link.href = towerFileUrl(BASE, file);
+  showModel(material.value);
   // Pointing at a choice is reason enough to get its model.
-  element('#material').addEventListener('pointerenter', () => viewer.fetchModel(built ? 'clean' : 'scanned'));
-  element('#build').addEventListener('pointerenter', () => viewer.fetchModel('scanned'));
-  element('#build').addEventListener('change', () => pickModel(element<HTMLInputElement>('#clean').checked));
+  element('#material').addEventListener('pointerenter', () => viewer.fetchModel());
   element('h1').addEventListener('pointerenter', () => scramble(element('#wordmark'), 'BEST VIEW'));
 
   flights.addEventListener('change', showCaptures);
@@ -370,22 +370,35 @@ function start(tower: Tower, scan: Scan) {
     m: () => ruled.click(),
     p: () => flights.click(),
     1: () => material.choose(0),
-    2: () => {
-      if (clean && mesh && material.resting === 1) pickModel(!built);    // again for the other model
-      material.choose(hasModel ? 1 : -1);
-    },
+    2: () => material.choose(hasModel ? 1 : -1),
     3: () => material.choose(-1),
     ' ': () => strip.toggle(),
   };
   addEventListener('keydown', (event) => {
     const onButton = event.key === ' '
       && (event.target instanceof HTMLButtonElement || event.target instanceof HTMLInputElement);
-    if (onButton || event.metaKey || event.ctrlKey || event.altKey || document.querySelector('dialog[open]')) return;
+    if (document.body.classList.contains('loading') || onButton || event.metaKey || event.ctrlKey || event.altKey || document.querySelector('dialog[open]')) return;
     const act = keys[event.key.length === 1 ? event.key.toLowerCase() : event.key];
     if (!act) return;
     event.preventDefault();
     act();
   });
+
+  return {
+    onLoad: (share: number) => viewer.setLoaded(share),
+    enter(scan: Scan) {
+      viewer.enter(scan);
+      // Picks the photo for the view the opening ends with, so that it is there in time.
+      const [view, target] = viewer.last;
+      seen = { view, target };
+      refresh();
+    },
+  };
 }
 
-load().catch((error: Error) => panel.say(error.message));
+load().catch((error: Error) => {
+  console.error(error);
+  panel.say(import.meta.env.DEV ? error.message : 'The tower could not be loaded. Check your connection, then reload the page.');
+  document.body.classList.remove('loading');
+  document.body.classList.add('failed');
+});

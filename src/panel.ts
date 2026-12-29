@@ -23,6 +23,14 @@ export interface Other { photo: Photo; side: string; turn: string }
 /** How long the view rests before the other photos sharpen. */
 const REST_MS = 400;
 
+/** Loads a picture. Gives false when that fails. */
+function ready(file: string): Promise<boolean> {
+  const image = new Image();
+  image.fetchPriority = 'high';
+  image.src = file;
+  return image.decode().then(() => true, () => false);
+}
+
 /** The photo on the right. The old photo stays up until the new one is ready to draw. */
 export class Panel {
   private readonly frame = element('frame');
@@ -46,6 +54,8 @@ export class Panel {
   onCloser: (photo: Photo, place: string) => void = () => {};
   /** The photo on screen has changed. */
   onDraw: (photo: Photo | null) => void = () => {};
+  /** There is something to show for the first time. */
+  onFirst: () => void = () => {};
 
   constructor() {
     element('fly').addEventListener('click', () => { if (this.drawn) this.onFly(this.drawn); });
@@ -70,6 +80,7 @@ export class Panel {
     this.message.hidden = false;
     this.offer('Closest photos of this spot', instead);
     this.onDraw(null);
+    this.onFirst();
   }
 
   async show(seen: Seen) {
@@ -84,17 +95,29 @@ export class Panel {
     if (asked === photo) return;
 
     this.frame.setAttribute('aria-busy', 'true');
-    const loader = new Image();
-    loader.src = photo.full;
-    const loaded = await loader.decode().then(() => true, () => false);
+    const sharp = ready(photo.full);
+    // The very first photo has nothing before it to stay up, so a smaller copy stands in for it.
+    if (!asked && !this.drawn && await Promise.race([sharp.then(() => false), ready(photo.mid)])) {
+      if (this.seen?.photo === photo) await this.put(photo, photo.mid);
+    }
+    const loaded = await sharp;
     if (this.seen?.photo !== photo) return;                // the view moved on meanwhile
+    if (this.drawn === photo) {
+      if (loaded) this.images[this.front]!.src = photo.full;
+      return;
+    }
     if (!loaded) {
       this.say(`${photo.id} could not be loaded from ${photo.full}`);
       return;
     }
 
+    await this.put(photo, photo.full);
+  }
+
+  /** Fades a photo in over the one before it. */
+  private async put(photo: Photo, file: string) {
     const next = this.images[1 - this.front]!;
-    next.src = photo.full;
+    next.src = file;
     await next.decode().catch(() => undefined);
     if (this.seen?.photo !== photo) return;
     this.images[this.front]!.classList.remove('shown');
@@ -105,13 +128,16 @@ export class Panel {
     this.frame.removeAttribute('aria-busy');
     this.describe(this.seen);
     this.onDraw(photo);
+    this.onFirst();
   }
 
   /** Puts the ring on a spot in the photo: -1 to 1, right and up. */
   point(at: { x: number; y: number } | null) {
     this.spot.hidden = !at;
     if (!at) return;
-    this.spot.style.left = `${((at.x + 1) / 2) * 100}%`;
+    const across = `${((at.x + 1) / 2) * 100}%`;
+    this.spot.style.left = across;
+    this.frame.style.setProperty('--at', across);
     this.spot.style.top = `${((1 - at.y) / 2) * 100}%`;
   }
 
@@ -140,12 +166,15 @@ export class Panel {
     const section = element('others');
     section.hidden = !photos.length;
     section.querySelector('h3')!.textContent = title;
-    section.querySelector('ul')!.replaceChildren(...photos.map(({ photo, side, turn }) => {
+    const items = photos.map(({ photo, side, turn }) => {
       const item = this.small.get(photo) ?? this.make(photo);
       item.querySelector('b')!.textContent = side;
       item.querySelector('span')!.textContent = turn;
       return item;
-    }));
+    });
+    // Putting the same ones back would cut short how they come in.
+    const list = section.querySelector('ul')!;
+    if (items.length !== list.children.length || items.some((item, i) => item !== list.children[i])) list.replaceChildren(...items);
     // Once the view rests, the large photos take the place of the small ones, which look soft at this size.
     clearTimeout(this.sharpening);
     this.sharpening = window.setTimeout(() => photos.forEach(({ photo }) => void this.sharpen(photo)), REST_MS);

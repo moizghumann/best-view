@@ -26,51 +26,28 @@ class Front {
   }
 }
 
-/** What to draw the tower as: how much of it as a model, and which model. */
-export interface Wanted { share: number; scanned: boolean }
-
 /**
- * The change between the points, the clean model and the scanned one. Each change runs up or down
- * the tower, and can turn round at any moment. Below `model` the tower is a model and above it points.
- * Of the model, the part below `scan` is the scanned one and the rest the clean one.
+ * The change between the points and the 3D model. It runs up or down the tower, and can turn round at
+ * any moment. Below `model` the tower is the model and above it points.
  */
 export class Sweep {
-  private readonly models = new Front();
-  private readonly scans = new Front();
+  private readonly front = new Front();
   private readonly height: number;
 
   constructor(height: number) { this.height = height; }
 
-  /** The two heights, in metres. */
-  get model() { return this.metres(this.models.at); }
-  get scan() { return this.metres(this.scans.at); }
-
-  /** Which ways of drawing are in use. */
-  get uses() {
-    const [model, scan] = [this.models.at, this.scans.at];
-    return { clean: model > 0 && scan < 1, scanned: model > 0 && scan > 0 };
-  }
+  /** The height of the change, in metres. */
+  get model() { return this.front.at * (this.height + 2 * PAST) - PAST; }
+  /** Whether any of the model shows. */
+  get used() { return this.front.at > 0; }
 
   /** Moves on by `passed` milliseconds. A model that is not ready is waited for. Gives true for news. */
-  step({ share, scanned }: Wanted, ready: { clean: boolean; scanned: boolean }, passed: number, calm = false): boolean {
-    const { models, scans } = this;
-    const isReady = scanned ? ready.scanned : ready.clean;
-    const goal = scanned ? 1 : 0;
-    const time = calm ? Infinity : Math.min(passed, LONGEST_FRAME);
-    let news = false;
-    if (isReady && scans.at !== goal) {
-      if (calm || !models.at) scans.put(goal);             // no model is in sight, so nothing has to change there
-      else scans.step(goal, time);
-      news = true;
-    }
-    if (share && !models.at && !isReady) return news;
-    if (calm) {
-      news ||= models.at !== share;
-      models.put(share);
-      return news;
-    }
-    return models.step(share, time) || news;
+  step(share: number, ready: boolean, passed: number, calm = false): boolean {
+    const { front } = this;
+    if (share && !front.at && !ready) return false;
+    if (!calm) return front.step(share, Math.min(passed, LONGEST_FRAME));
+    const news = front.at !== share;
+    front.put(share);
+    return news;
   }
-
-  private metres(at: number) { return at * (this.height + 2 * PAST) - PAST; }
 }

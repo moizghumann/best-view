@@ -97,7 +97,7 @@ To use your own photos, follow the [data pipeline](docs/data-pipeline.md).
 | [`src/scene`](src/scene) | The 3D view: points, models, light and camera |
 | [`src/data`](src/data) | The data format, and conversions from DJI and OpenDroneMap |
 | [`scripts`](scripts) | Turns a folder of drone photos into what the app loads |
-| [`tests`](tests) | 176 tests, run with `npm test`. None needs the real photos |
+| [`tests`](tests) | 180 tests, run with `npm test`. None needs the real photos |
 
 Built with TypeScript, Three.js and Vite, with no UI framework. The 3D reconstruction uses OpenDroneMap,
 OpenMVS and Python.

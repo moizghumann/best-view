@@ -2,8 +2,8 @@
  * Puts the viewer and the tower files it streams in site/, ready for a static host that takes no
  * file over 25 MB. Run `npm run pack` first. Files the browser never asks for stay out.
  *
- * The full-size photos go in as WebP when public/tower/photos-web has them. The scanned model's OBJ
- * is too large to host, so only the clean one can be downloaded.
+ * The full-size photos go in as WebP when public/tower/photos-web has them. The scanned model
+ * goes in only when there is no clean one.
  */
 import { copyFile, link, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -37,7 +37,11 @@ for (const name of await readdir(join(from, model.pack))) {
 if (sheet) await add(sheet.file);
 if (model.cleanLight) await add(model.cleanLight);
 if (model.cleanDownload) await add(model.cleanDownload);
-if ((await stat(join(from, model.light))).size > LARGEST) {
+if (model.cleanLight) {
+  // The viewer shows the clean model, so the scanned one stays home.
+  delete model.mesh;
+  delete model.light;
+} else if ((await stat(join(from, model.light))).size > LARGEST) {
   const name = model.light.replace(/\.glb$/, '.gltf');
   for (const [part, data] of splitModel(await readFile(join(from, model.light)), name.split('/').at(-1)!)) {
     await writeFile(join(site, 'tower', dirname(name), part), data);
@@ -53,6 +57,12 @@ for (const photo of poses.photos) {
   for (const name of new Set([photo.full, photo.thumb, photo.mid, photo.original])) if (name) await add(name);
 }
 await writeFile(join(site, 'tower/poses-odm.json'), JSON.stringify(poses));
+
+// The page asks for these first, so the browser can fetch them while it still reads the app.
+const page = await readFile(join(site, 'index.html'), 'utf8');
+const early = ['poses-odm.json', `${model.pack}index.json`]
+  .map((name) => `<link rel="preload" as="fetch" crossorigin href="/tower/${name}">`).join('');
+await writeFile(join(site, 'index.html'), page.replace('</head>', `${early}</head>`));
 
 // Files under assets and pack change their address when they change. noindex keeps the site out of search results.
 await writeFile(join(site, '_headers'), `/*

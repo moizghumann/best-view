@@ -2,6 +2,12 @@
 
 Open it at [tower.moiz.fyi](https://tower.moiz.fyi), or [run it yourself](../README.md#run-it).
 
+## The opening
+
+While the tower loads, the drone's flights draw themselves, one light for each photo. Then the points of the tower
+rise, turn into the 3D model, and the page comes in with the matching photo. Drag or scroll at any time to take over.
+With reduced motion turned on in the system settings, everything is there at once.
+
 ## Moving around
 
 | To | Do this |
@@ -25,11 +31,10 @@ drag the switch between Photo and 3D model.
 
 Whatever is on is lit.
 
-- **Points, 3D model, Photo:** how the tower is drawn. Drag the switch to see in between. With the 3D model on,
-  choose between the clean one, built to match the photos, and the scanned one.
+- **Points, 3D model, Photo:** how the tower is drawn. Drag the switch to see in between. It starts
+  on the 3D model.
 - **Spotlight, Flight paths, Measure:** what to add. Measure gives the distance between two clicks.
-- **OBJ:** downloads the 3D model on screen. The live demo offers only the clean one, because the scanned one is
-  too large to host.
+- **OBJ:** downloads the 3D model.
 
 ## The strip along the bottom
 
@@ -43,7 +48,7 @@ along them to fly with the drone, or press play.
 | `F` | Fly to the photo |
 | `←` `→` | Open the photo taken before or after |
 | `Space` | Play the flights, or stop |
-| `1` `2` `3` | Points, 3D model, photo. `2` again changes to the other model |
+| `1` `2` `3` | Points, 3D model, photo |
 | `L` | Spotlight on or off |
 | `P` | Flight paths on or off |
 | `M` | Measure on or off |

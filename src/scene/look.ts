@@ -6,14 +6,13 @@ import { BAND } from './sweep.ts';
 export interface Look extends Record<string, IUniform> {
   center: IUniform<Vector3>;
   towerHeight: IUniform<number>;
-  /** Seconds since the scene began to appear. */
-  reveal: IUniform<number>;
-  /** The height up to which a 3D model has replaced the points, and up to which that is the scanned one. */
+  /** While the scene appears: the height up to which the tower stands, and how far out the land has come. */
+  risen: IUniform<number>;
+  spread: IUniform<number>;
+  /** The height up to which the 3D model has replaced the points. */
   modelFront: IUniform<number>;
-  scanFront: IUniform<number>;
-  /** How far out from the centre line each replaces them, for each metre of height. */
-  cleanReach: IUniform<number[]>;
-  scanReach: IUniform<number[]>;
+  /** How far out from the centre line it replaces them, for each metre of height. */
+  modelReach: IUniform<number[]>;
 }
 
 /**
@@ -32,7 +31,7 @@ export interface Light extends Record<string, IUniform> {
   fade: IUniform<Vector2>;
 }
 
-/** Metres of height that `cleanReach` and `scanReach` cover. */
+/** Metres of height that `modelReach` covers. */
 export const FLOORS = 72;
 
 /** A lamp that lights nothing. */
@@ -44,19 +43,18 @@ export const DAYLIGHT = new Matrix4().set(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 export const makeLook = (center: Vector3, height: number): Look => ({
   center: { value: center },
   towerHeight: { value: height },
-  reveal: { value: 0 },
+  risen: { value: 0 },
+  spread: { value: 0 },
   modelFront: { value: -BAND * 4 },
-  scanFront: { value: -BAND * 4 },
-  cleanReach: { value: new Array<number>(FLOORS).fill(0) },
-  scanReach: { value: new Array<number>(FLOORS).fill(0) },
+  modelReach: { value: new Array<number>(FLOORS).fill(0) },
 });
 
-export const makeLight = (fade: [number, number]): Light => ({
-  lampFrom: { value: NO_LAMP.clone() },
-  lampTo: { value: NO_LAMP.clone() },
+export const makeLight = (): Light => ({
+  lampFrom: { value: DAYLIGHT.clone() },
+  lampTo: { value: DAYLIGHT.clone() },
   lampMix: { value: 1 },
   lampStrength: { value: 1 },
-  fade: { value: new Vector2(...fade) },
+  fade: { value: new Vector2(100, 200) },
 });
 
 /** The matrix that takes a point in the world to where it falls in the photo. */
@@ -72,18 +70,17 @@ export function lampOf(photo: Photo): Matrix4 {
 export const LOOK_GLSL = /* glsl */`
   uniform vec3 center;
   uniform float towerHeight;
-  uniform float reveal;
+  uniform float risen;
+  uniform float spread;
   uniform float modelFront;
-  uniform float scanFront;
-  uniform float cleanReach[${FLOORS}];
-  uniform float scanReach[${FLOORS}];
+  uniform float modelReach[${FLOORS}];
 
-  /* Whether a model stands here instead. Around the edge, chance thins the points out bit by bit. */
+  /* Whether the model stands here instead. Around the edge, chance thins the points out bit by bit. */
   bool replaced(vec3 world, float chance) {
     float height = world.y + (chance - 0.5) * ${BAND.toFixed(1)};
     if (height > modelFront) return false;
     int storey = int(clamp(world.y, 0.0, ${FLOORS - 1}.0));
-    return distance(world.xz, center.xz) < (height < scanFront ? scanReach[storey] : cleanReach[storey]);
+    return distance(world.xz, center.xz) < modelReach[storey];
   }
 `;
 
