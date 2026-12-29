@@ -1,5 +1,6 @@
 import { Matrix4, PerspectiveCamera, Vector2, Vector3, type IUniform } from 'three';
 import type { Photo } from '../data/poses.ts';
+import { BAND } from './sweep.ts';
 
 /** What the points and the 3D model need to know to take their places. */
 export interface Look extends Record<string, IUniform> {
@@ -7,10 +8,12 @@ export interface Look extends Record<string, IUniform> {
   towerHeight: IUniform<number>;
   /** Seconds since the scene began to appear. */
   reveal: IUniform<number>;
-  /** The height up to which the 3D model has replaced the points. */
+  /** The height up to which a 3D model has replaced the points, and up to which that is the scanned one. */
   modelFront: IUniform<number>;
-  /** How far out from the centre line it replaces them, for each metre of height. */
-  modelReach: IUniform<number[]>;
+  scanFront: IUniform<number>;
+  /** How far out from the centre line each replaces them, for each metre of height. */
+  cleanReach: IUniform<number[]>;
+  scanReach: IUniform<number[]>;
 }
 
 /**
@@ -29,11 +32,8 @@ export interface Light extends Record<string, IUniform> {
   fade: IUniform<Vector2>;
 }
 
-/** Metres of height that `modelReach` covers. */
+/** Metres of height that `cleanReach` and `scanReach` cover. */
 export const FLOORS = 72;
-
-/** Below every point, so nothing has been replaced. */
-export const NO_MODEL = -100;
 
 /** A lamp that lights nothing. */
 export const NO_LAMP = new Matrix4().set(0, 0, 0, 9, 0, 0, 0, 9, 0, 0, 0, 0, 0, 0, 0, 1);
@@ -45,8 +45,10 @@ export const makeLook = (center: Vector3, height: number): Look => ({
   center: { value: center },
   towerHeight: { value: height },
   reveal: { value: 0 },
-  modelFront: { value: NO_MODEL },
-  modelReach: { value: new Array<number>(FLOORS).fill(0) },
+  modelFront: { value: -BAND * 4 },
+  scanFront: { value: -BAND * 4 },
+  cleanReach: { value: new Array<number>(FLOORS).fill(0) },
+  scanReach: { value: new Array<number>(FLOORS).fill(0) },
 });
 
 export const makeLight = (fade: [number, number]): Light => ({
@@ -72,11 +74,16 @@ export const LOOK_GLSL = /* glsl */`
   uniform float towerHeight;
   uniform float reveal;
   uniform float modelFront;
-  uniform float modelReach[${FLOORS}];
+  uniform float scanFront;
+  uniform float cleanReach[${FLOORS}];
+  uniform float scanReach[${FLOORS}];
 
-  bool replaced(vec3 world) {
-    return world.y < modelFront
-      && distance(world.xz, center.xz) < modelReach[int(clamp(world.y, 0.0, ${FLOORS - 1}.0))];
+  /* Whether a model stands here instead. Around the edge, chance thins the points out bit by bit. */
+  bool replaced(vec3 world, float chance) {
+    float height = world.y + (chance - 0.5) * ${BAND.toFixed(1)};
+    if (height > modelFront) return false;
+    int storey = int(clamp(world.y, 0.0, ${FLOORS - 1}.0));
+    return distance(world.xz, center.xz) < (height < scanFront ? scanReach[storey] : cleanReach[storey]);
   }
 `;
 

@@ -179,6 +179,10 @@ body.measuring #canvas { cursor: crosshair; }
 #build { position: absolute; bottom: calc(100% + 12px); left: 50%; display: flex; gap: 2px; margin: 0; padding: 3px; border: 1px solid var(--line); border-radius: 6px; background: var(--page); translate: -50%; opacity: 0; visibility: hidden; transition: opacity var(--quick), visibility var(--quick); }
 #material:has(button:nth-of-type(2)[aria-checked='true']) ~ #build { opacity: 1; visibility: visible; }
 #build[hidden] { display: none; }
+#download[aria-disabled='true'] { opacity: 0.35; pointer-events: none; }
+/* The model that was asked for is still on its way. */
+.waiting :is(#material [aria-checked='true'], #build label:has(:checked)) { animation: waiting 1.2s ease-in-out infinite; }
+@keyframes waiting { 50% { opacity: 0.4; } }
 #view #build label { height: 26px; }
 
 /* What a tool does, and its key. Measure keeps its note until the first click. */

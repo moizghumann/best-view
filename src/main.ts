@@ -3,7 +3,7 @@ import '@fontsource-variable/inter';
 import './style.css';
 import type { Vector3 } from 'three';
 import { parsePoses, photoRoll, towerFileUrl, type Photo, type Tower } from './data/poses.ts';
-import { measure, otherAngles, pickBest, rate, type Hides, type View } from './match/picker.ts';
+import { judge, measure, otherAngles, pickBest, rate, type Judged, type View } from './match/picker.ts';
 import { describe, side } from './match/words.ts';
 import { Material } from './material.ts';
 import { Panel, type Other } from './panel.ts';
@@ -96,9 +96,11 @@ function start(tower: Tower, scan: Scan) {
   };
 
   /** Raises each bar of the strip by how well its photo matches the view. */
-  const raise = (view: View, target: Vector3 | null, hides?: Hides) => {
-    strip.rate(target ? rate(photos, view, target, hides) : photos.map(() => 0));
-  };
+  const raise = (judged: Judged[]) => strip.rate(judged.length ? rate(judged) : photos.map(() => 0));
+
+  /** Every photo held against the view. None when it faces away from the tower. */
+  const judgeAll = (view: View, target: Vector3 | null) =>
+    (target ? judge(photos, view, target, viewer.spots(view)) : []);
 
   /** The photos the drone took next. */
   const following = (photo: Photo) => {
@@ -109,7 +111,9 @@ function start(tower: Tower, scan: Scan) {
   const refresh = () => {
     if (!seen) return;
     const { view, target } = seen;
-    best = target && pickBest(photos, view, target, best, viewer.hides);
+    const judged = judgeAll(view, target);
+    raise(judged);
+    best = pickBest(judged, best);
     const photo = held ?? best;
     viewer.markPhoto(photo);
     if (photo) {
@@ -120,13 +124,13 @@ function start(tower: Tower, scan: Scan) {
         measure: target && measure(photo, view, target),
         away: target && photo.position.distanceTo(target),
         held: held !== null,
-        others: !target ? [] : (playing ? following(photo) : otherAngles(photos, view, target, photo, OTHERS))
+        others: !target ? [] : (playing ? following(photo) : otherAngles(judged, target, photo, OTHERS))
           .map((each) => other(each, view, target)),
         title: playing ? 'Next' : 'Other angles',
       });
     } else {
       const instead = target
-        ? otherAngles(photos, view, target, null, OTHERS).map((each) => other(each, view, target)) : [];
+        ? otherAngles(judged, target, null, OTHERS).map((each) => other(each, view, target)) : [];
       panel.say(!target ? 'You are looking away from the tower.' : instead.length
         ? 'The drone took no photo of this from your side.' : 'No photo shows this spot.', instead);
     }
@@ -155,7 +159,7 @@ function start(tower: Tower, scan: Scan) {
     onMove(view, target) {
       ruler.draw();
       seen = { view, target };
-      raise(view, target);
+      raise(judgeAll(view, target));
       if (!panel.photo) return;
       panel.compare(target && measure(panel.photo, view, target), target && panel.photo.position.distanceTo(target));
       joinRings();
@@ -165,7 +169,6 @@ function start(tower: Tower, scan: Scan) {
       landed = laid !== null;
       viewer.setSharp(landed);
       refresh();
-      raise(view, target, viewer.hides);
       if (!landed) return;
       overlay.classList.add('landing');
       setTimeout(() => overlay.classList.remove('landing'), 400);
@@ -177,6 +180,7 @@ function start(tower: Tower, scan: Scan) {
       ruler.add(point);
       document.body.classList.add('measured');
     },
+    onWait: (waiting) => document.body.classList.toggle('waiting', waiting),
     onHover(photo, x, y) {
       const hint = element<HTMLElement>('#hint');
       hint.hidden = !photo;
@@ -231,15 +235,14 @@ function start(tower: Tower, scan: Scan) {
     if (panel.photo || !seen) return panel.photo;
     const { view, target } = seen;
     const far = (photo: Photo) => photo.position.distanceTo(view.position);
-    return (target && otherAngles(photos, view, target, null, 1)[0])
+    return (target && otherAngles(judgeAll(view, target), target, null, 1)[0])
       ?? photos.reduce((a, b) => (far(b) < far(a) ? b : a));
   };
 
   const hasModel = mesh !== undefined || clean !== undefined;
   const solid: [string, string][] = hasModel ? [['3D model', 'model']] : [];
   const showModel = (value: number) => {
-    const url = built ? clean : mesh;
-    if (url) void viewer.setModel(url, built, Math.min(value / 0.5, 1));
+    if (hasModel) viewer.setModel(!built, Math.min(value / 0.5, 1));
   };
   const material = new Material([['Points', 'points'], ...solid, ['Photo', 'photo']], (value) => {
     showModel(value);
@@ -312,13 +315,18 @@ function start(tower: Tower, scan: Scan) {
   const pickModel = (clean: boolean) => {
     built = clean;
     const file = built ? cleanDownload : download;
-    link.hidden = !file;
-    if (file) link.href = towerFileUrl(BASE, file);
+    // It keeps its place when only the other model can be downloaded, so that the bar never moves.
+    link.hidden = !cleanDownload && !download;
+    link.ariaDisabled = String(!file);
+    if (file) link.href = towerFileUrl(BASE, file); else link.removeAttribute('href');
     element<HTMLInputElement>(built ? '#clean' : '#scanned').checked = true;
-    if (material.value > 0) showModel(material.value);
+    showModel(material.value);
   };
   pickModel(built);
   element<HTMLElement>('#build').hidden = !clean || !mesh;
+  // Pointing at a choice is reason enough to get its model.
+  element('#material').addEventListener('pointerenter', () => viewer.fetchModel(built ? 'clean' : 'scanned'));
+  element('#build').addEventListener('pointerenter', () => viewer.fetchModel('scanned'));
   element('#build').addEventListener('change', () => pickModel(element<HTMLInputElement>('#clean').checked));
   element('h1').addEventListener('pointerenter', () => scramble(element('#wordmark'), 'BEST VIEW'));
 
