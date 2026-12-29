@@ -71,6 +71,7 @@ The 3D is made to be looked at. It is not a survey.
 - **Clean model:** the legs, braces, ladders, cable runs and the 28 antennas are fitted to the photos. The
   antenna mounts, pipes, radio boxes and the very top are placed by eye. Small brackets, bolts and the backs of
   the antennas are simplified or guessed. Loose cables are left out.
-- **Scanned model:** made only from the photos. It is complete but lumpy.
+- **Scanned model:** made only from the photos. It is complete but lumpy, so the viewer shows it only for a tower that
+  has no clean model.
 
 [The clean tower](../scripts/clean/README.md) lists every step.

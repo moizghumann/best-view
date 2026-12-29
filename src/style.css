@@ -24,6 +24,9 @@
   -webkit-font-smoothing: antialiased;
 }
 
+/* The same black as the empty scene, so that nothing changes when the scene starts. */
+:root:has(body.loading) { background: #000; }
+
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 /* A picture without a file yet would show as an empty frame. */
@@ -174,16 +177,9 @@ body.measuring #canvas { cursor: crosshair; }
 #view input { position: absolute; opacity: 0; pointer-events: none; }
 #view label:has(:focus-visible) { outline: 1.5px solid #fff; outline-offset: -1px; }
 
-/* While the 3D model is on, a second choice stands over it: which one. */
-#draw { position: relative; }
-#build { position: absolute; bottom: calc(100% + 12px); left: 50%; display: flex; gap: 2px; margin: 0; padding: 3px; border: 1px solid var(--line); border-radius: 6px; background: var(--page); translate: -50%; opacity: 0; visibility: hidden; transition: opacity var(--quick), visibility var(--quick); }
-#material:has(button:nth-of-type(2)[aria-checked='true']) ~ #build { opacity: 1; visibility: visible; }
-#build[hidden] { display: none; }
-#download[aria-disabled='true'] { opacity: 0.35; pointer-events: none; }
 /* The model that was asked for is still on its way. */
-.waiting :is(#material [aria-checked='true'], #build label:has(:checked)) { animation: waiting 1.2s ease-in-out infinite; }
+.waiting #material [aria-checked='true'] { animation: waiting 1.2s ease-in-out infinite; }
 @keyframes waiting { 50% { opacity: 0.4; } }
-#view #build label { height: 26px; }
 
 /* What a tool does, and its key. Measure keeps its note until the first click. */
 .tip { position: absolute; bottom: calc(100% + 12px); left: 50%; display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--page); color: var(--text); pointer-events: none; opacity: 0; translate: -50% 4px; transition: opacity var(--quick), translate var(--quick); }
@@ -250,11 +246,13 @@ body.playing #frame img:not(.shown) { transition-delay: 0.12s; transition-durati
 #strip:focus-visible { outline: none; }
 #console:has(#strip:focus-visible) #flight-names span { color: var(--white); }
 
-/* While the tower loads, a line along the top of the window fills up. The controls appear with the tower. */
-#top::after { content: ''; position: fixed; top: 0; left: 0; width: 100%; height: 1px; background: #fff; scale: var(--loaded, 0) 1; transform-origin: left; opacity: 0; transition: scale 0.3s, opacity 0.6s; }
-body.loading #top::after { opacity: 1; }
-#view, #console { transition: opacity 0.6s; }
-body.loading :is(#view, #console) { opacity: 0; pointer-events: none; transition: none; }
+/* While the tower loads there is only the name, and a line along the top of the window that fills up.
+   Then the page is simply there, and the photo as soon as it has loaded.
+   The line between the two waits until the tower stands. */
+#top::after { content: ''; position: fixed; top: 0; left: 0; width: 100%; height: 1px; background: #fff; scale: var(--loaded, 0) 1; transform-origin: left; transition: scale 0.3s; }
+body:not(.loading) #top::after { display: none; }
+body.loading :is(#shade, #view, #console, #facts), :is(body.loading, body:not(.matched)) :is(#panel, #link, #aim), body.building :is(#link, #aim) { visibility: hidden; }
+body.failed :is(#view, #console) { display: none; }
 
 /* Pointing at one of a group quiets the others. */
 #others ul:hover button:not(:hover) { opacity: 0.5; }
@@ -283,7 +281,7 @@ body.loading :is(#view, #console) { opacity: 0; pointer-events: none; transition
   #panel { grid-area: 2 / 1; padding-bottom: 0; }
   #others { flex: none; height: 22rem; }
   #view { place-self: end stretch; margin: 0 var(--margin); }
-  #draw { flex: 1; }
+  #material { flex: 1; }
   #material button { padding: 0; }
   #material .icon, #download, #view hr:has(+ #download), .tip { display: none !important; }
   #console { grid-area: 3 / 1; padding: 0 var(--margin); }

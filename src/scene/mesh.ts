@@ -26,10 +26,9 @@ const FINISH = /* glsl */`
     return vec4(pow(max(color, 0.0), vec3(1.0 / 2.4)) * 1.055 - 0.055, ofTower);
   }`;
 
-/** Leaves out what another way of drawing shows, with a grain where the two meet. */
+/** Leaves out what the points show, with a grain where the two meet. */
 const SHARE = /* glsl */`
   uniform float modelFront;
-  uniform float scanFront;
   float heightHere(float y) {
     float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
     return y + (grain - 0.5) * ${BAND.toFixed(1)};
@@ -39,7 +38,7 @@ const SHARE = /* glsl */`
 const scanned = (map: Texture | null, look: Look, reach: number) => new ShaderMaterial({
   side: DoubleSide,
   blending: NoBlending,
-  uniforms: { center: look.center, modelFront: look.modelFront, scanFront: look.scanFront, reach: { value: reach }, map: { value: map }, plain: { value: map ? 0 : 1 } },
+  uniforms: { center: look.center, modelFront: look.modelFront, reach: { value: reach }, map: { value: map }, plain: { value: map ? 0 : 1 } },
   vertexShader: VERTEX,
   fragmentShader: /* glsl */`
     ${FINISH}
@@ -52,7 +51,7 @@ const scanned = (map: Texture | null, look: Look, reach: number) => new ShaderMa
     varying vec3 vWorld;
     void main() {
       float out_ = distance(vWorld.xz, center.xz);
-      if (heightHere(vWorld.y) > min(modelFront, scanFront) || out_ > reach) discard;
+      if (heightHere(vWorld.y) > modelFront || out_ > reach) discard;
       vec3 color = mix(texture2D(map, vUv).rgb, vec3(0.35), plain);
       float onTower = 1.0 - smoothstep(6.0, 9.0, out_);
       gl_FragColor = finish(color, step(0.5, onTower * smoothstep(1.5, 3.0, vWorld.y)));
@@ -80,7 +79,6 @@ const lit = ({ name, color: own }: MeshStandardMaterial, look: Look) => {
     blending: NoBlending,
     uniforms: {
       modelFront: look.modelFront,
-      scanFront: look.scanFront,
       color: { value: known ? new Color(known.color) : own },
       shine: { value: known?.shine ?? 0.25 },
       sun: { value: SUN },
@@ -95,8 +93,7 @@ const lit = ({ name, color: own }: MeshStandardMaterial, look: Look) => {
       varying vec3 vWorld;
       varying vec3 vNormal;
       void main() {
-        float height = heightHere(vWorld.y);
-        if (height > modelFront || height < scanFront) discard;
+        if (heightHere(vWorld.y) > modelFront) discard;
         vec3 toEye = normalize(cameraPosition - vWorld);
         vec3 n = normalize(vNormal);
         if (dot(n, toEye) < 0.0) n = -n;
@@ -147,8 +144,11 @@ export function outline(scene: Group, center: Vector3): number[] {
   });
 }
 
-/** Loads a model of the tower. The loader itself is only fetched when it is needed. */
-export async function loadMesh(url: string, look: Look, clean: boolean): Promise<Model> {
+/**
+ * Loads a model of the tower. The loader itself is only fetched when it is needed. `known` is the
+ * outline that scripts/site.ts has worked out. Without it, that holds the page up for a moment.
+ */
+export async function loadMesh(url: string, look: Look, clean: boolean, known?: number[]): Promise<Model> {
   const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
   const { MeshoptDecoder } = await import('three/addons/libs/meshopt_decoder.module.js');
   MeshoptDecoder.useWorkers?.(2);                          // unpacks beside the page, not in its way
@@ -161,5 +161,5 @@ export async function loadMesh(url: string, look: Look, clean: boolean): Promise
     if (own.map) own.map.colorSpace = SRGBColorSpace;
     part.material = clean ? lit(own, look) : scanned(own.map, look, reach);
   });
-  return { scene, reach: clean ? outline(scene, look.center.value) : new Array<number>(FLOORS).fill(reach) };
+  return { scene, reach: clean ? known ?? outline(scene, look.center.value) : new Array<number>(FLOORS).fill(reach) };
 }

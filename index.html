@@ -9,7 +9,7 @@
     <link rel="icon" href="data:," />
     <script type="module" src="/src/main.ts"></script>
   </head>
-  <body class="loading">
+  <body class="loading building">
     <!-- One set of icons: 14 pixels, hairline strokes. -->
     <svg hidden>
       <symbol id="icon-mark" viewBox="0 0 14 14"><circle cx="7" cy="7" r="5.5" /><circle cx="7" cy="7" r="1.6" class="full" /></symbol>
@@ -46,7 +46,7 @@
         <img alt="" />
         <img alt="" />
         <div class="ring" id="spot" aria-hidden="true" hidden></div>
-        <p id="message">Loading the tower</p>
+        <p id="message"></p>
         <button id="closer" type="button" aria-label="Look closer at this photo" hidden></button>
       </div>
       <div id="about" hidden>
@@ -70,13 +70,7 @@
     </aside>
 
     <section id="view" aria-label="What to draw">
-      <div id="draw">
-        <div id="material" role="radiogroup" aria-label="Draw the tower as"><i></i></div>
-        <fieldset id="build" aria-label="Which 3D model" hidden>
-          <label><input type="radio" name="build" id="clean" />Clean</label>
-          <label><input type="radio" name="build" id="scanned" />Scanned</label>
-        </fieldset>
-      </div>
+      <div id="material" role="radiogroup" aria-label="Draw the tower as"><i></i></div>
       <hr />
       <label><input type="checkbox" id="lamp" checked /><svg class="icon"><use href="#icon-lamp" /></svg><span>Spotlight</span><span class="tip">Colour only what the photo shows<kbd>L</kbd></span></label>
       <label><input type="checkbox" id="flights" /><svg class="icon"><use href="#icon-path" /></svg><span>Flight paths</span><span class="tip">Show where the drone flew<kbd>P</kbd></span></label>

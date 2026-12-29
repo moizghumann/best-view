@@ -22,11 +22,12 @@ const VERTEX = /* glsl */`
   uniform float perMetre;
   uniform vec2 widthLimits;
   uniform float isTower;
+  uniform int start;
   varying vec4 vColor;
 
   /* A number between 0 and 1 for each point, the same in every frame. */
   float chance() {
-    uint n = uint(gl_VertexID) * 2654435769u;
+    uint n = uint(gl_VertexID + start) * 2654435769u;
     n = (n ^ (n >> 15)) * 2246822519u;
     return float((n ^ (n >> 13)) >> 8) / 16777216.0;
   }
@@ -43,16 +44,14 @@ const VERTEX = /* glsl */`
     vec3 world = origin + spot.xyz * unit;
     if (replaced(world, chance())) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
 
-    // The tower draws itself from the ground up, then the land spreads out from its foot.
-    float shown = 1.0;
-    if (reveal < 20.0) {
-      float wait = isTower > 0.5
-        ? world.y / towerHeight * 1.3
-        : 0.7 + distance(world.xz, center.xz) / 250.0 * 2.4;
-      shown = 1.0 - pow(1.0 - clamp((reveal - wait - chance() * 0.35) / 0.55, 0.0, 1.0), 3.0);
-      if (shown <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
-      world.y -= (1.0 - shown) * 2.0;
-    }
+    // The tower builds itself from the ground up: its points settle into place. Then the land comes
+    // out of the dark from its foot.
+    float past = isTower > 0.5
+      ? (risen - world.y - chance() * 10.0) / 10.0
+      : (spread - distance(world.xz, center.xz)) / 60.0 - chance() * 0.3;
+    if (past <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+    float shown = 1.0 - pow(1.0 - min(past, 1.0), 3.0);
+    world.y += (1.0 - shown) * 2.0 * isTower;
 
     vec4 seen = viewMatrix * vec4(world, 1.0);
     gl_Position = projectionMatrix * seen;
@@ -77,6 +76,8 @@ const WIDTHS: Record<Part, [number, number]> = { tower: [0.0144, 0.12], surround
 const UNEVEN: Record<Part, number> = { tower: 1.2, surroundings: 1 };
 
 interface Tile {
+  /** Its own place on the graphics card, and where it starts in the cloud. */
+  buffer: WebGLBuffer;
   start: number;
   count: number;
   sphere: Sphere;
@@ -84,21 +85,23 @@ interface Tile {
   /** Blocks on the graphics card, and levels that are on their way or there. */
   have: number;
   asked: number;
-  /** Pixels between neighbouring points in the last still view, and whether it was in view. */
+  /** Pixels between neighbouring points in the last still view, and whether it was drawn. */
   spread: number;
   away: number;
 }
 
 /** Runs of points to draw with one size. */
-interface Batch { wide: number; starts: number[]; counts: number[] }
+interface Batch { wide: number; tiles: Tile[]; counts: number[] }
 
-/** One cloud, in one buffer on the graphics card, drawn with a handful of calls. */
+/**
+ * One cloud on the graphics card, in one buffer for each tile. Adding points to a buffer that is
+ * being drawn can make the browser copy all of it first. In one buffer of 100 MB, that took the
+ * view down to 15 frames a second for as long as points came in.
+ */
 class DrawnCloud {
   readonly tiles: Tile[];
   readonly group = new Group();
   private readonly gl: WebGL2RenderingContext;
-  private readonly buffer: WebGLBuffer;
-  private readonly many: WEBGL_multi_draw | null;
   private readonly material: ShaderMaterial;
   private readonly look: Look;
   private readonly batches = new Map<number, Batch>();
@@ -107,24 +110,24 @@ class DrawnCloud {
   constructor(cloud: PackedCloud, part: Part, first: Uint16Array, look: Look, renderer: WebGLRenderer) {
     this.look = look;
     const gl = this.gl = renderer.getContext() as WebGL2RenderingContext;
-    this.many = gl.getExtension('WEBGL_multi_draw');
-    this.buffer = gl.createBuffer()!;
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
-    gl.bufferData(gl.ARRAY_BUFFER, cloud.count * STRIDE * 2, gl.STATIC_DRAW);
 
     let at = 0;
     this.tiles = cloud.tiles.map(({ start, count, center, radius, gap }) => {
       const size = blockStart(count, LEVELS[0][1]);
-      gl.bufferSubData(gl.ARRAY_BUFFER, start * STRIDE * 2, first, at * STRIDE, size * STRIDE);
+      const buffer = gl.createBuffer()!;
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, count * STRIDE * 2, gl.STATIC_DRAW);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, first, at * STRIDE, size * STRIDE);
       at += size;
       return {
-        start, count, sphere: new Sphere(new Vector3(...center), radius), have: LEVELS[0][1], asked: 1,
+        buffer, start, count, sphere: new Sphere(new Vector3(...center), radius), have: LEVELS[0][1], asked: 1,
         gap: MathUtils.clamp(gap * UNEVEN[part], WIDTHS[part][0] / COVER, WIDTHS[part][1] / COVER), spread: 1, away: Infinity,
       };
     });
     gl.bindBuffer(gl.ARRAY_BUFFER, null);
 
-    const spots = new GLBufferAttribute(this.buffer, gl.UNSIGNED_SHORT, STRIDE, 2, cloud.count);
+    // Three.js gets the first tile to set things up with. Drawing then goes from tile to tile.
+    const spots = new GLBufferAttribute(this.tiles[0]!.buffer, gl.UNSIGNED_SHORT, STRIDE, 2, this.tiles[0]!.count);
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', spots as never);
     geometry.setAttribute('spot', spots as never);
@@ -138,6 +141,7 @@ class DrawnCloud {
         wide: { value: 1 },
         perMetre: { value: 1 },
         widthLimits: { value: [1, 16] },
+        start: { value: 0 },
         isTower: { value: part === 'tower' ? 1 : 0 },
       },
       vertexShader: VERTEX,
@@ -155,24 +159,20 @@ class DrawnCloud {
   put(tile: Tile, level: number, data: Uint16Array) {
     const { gl } = this;
     const [from, to] = LEVELS[level]!;
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
-    gl.bufferSubData(gl.ARRAY_BUFFER, (tile.start + blockStart(tile.count, from)) * STRIDE * 2, data);
+    gl.bindBuffer(gl.ARRAY_BUFFER, tile.buffer);
+    gl.bufferSubData(gl.ARRAY_BUFFER, blockStart(tile.count, from) * STRIDE * 2, data);
     gl.bindBuffer(gl.ARRAY_BUFFER, null);
     tile.have = to;
   }
 
-  /** Whether a model stands in for a whole tile, so that none of its points needs a look. */
+  /** Whether the model stands in for a whole tile, so that none of its points needs a look. */
   private replaced({ center: { x, y, z }, radius }: Sphere): boolean {
-    const { center, modelFront, scanFront, cleanReach, scanReach } = this.look;
+    const { center, modelFront, modelReach } = this.look;
     if (y + radius + BAND > modelFront.value) return false;
-    const reaches = [
-      ...(y + radius + BAND > scanFront.value ? [cleanReach.value] : []),
-      ...(y - radius - BAND < scanFront.value ? [scanReach.value] : []),
-    ];
     const out = Math.hypot(x - center.value.x, z - center.value.z) + radius;
     const storey = (at: number) => MathUtils.clamp(Math.floor(at), 0, FLOORS - 1);
     for (let at = storey(y - radius); at <= storey(y + radius); at++) {
-      if (reaches.some((reach) => reach[at]! <= out)) return false;
+      if (modelReach.value[at]! <= out) return false;
     }
     return true;
   }
@@ -186,37 +186,46 @@ class DrawnCloud {
     this.drawn = 0;
     const eye = camera.position;
     for (const tile of this.tiles) {
-      const { sphere, start, count, have, gap } = tile;
-      const seen = frustum.intersectsSphere(sphere);
+      const { sphere, count, have, gap } = tile;
+      const seen = frustum.intersectsSphere(sphere) && !this.replaced(sphere);
       const away = Math.max(sphere.center.distanceTo(eye) - sphere.radius, 0.5);
       const spread = gap * perMetre / away;
       tile.spread = spread;
       tile.away = seen ? away : Infinity;
-      if (!seen || this.replaced(sphere)) continue;
+      if (!seen) continue;
       // As many blocks as leave the points far enough apart, each point wider for the missing ones.
       const blocks = MathUtils.clamp(Math.ceil((spread / apart) ** 2 * BLOCKS), 1, have);
       // Points of nearly the same width are drawn together.
       const size = Math.round(Math.log2(gap * COVER * Math.sqrt(BLOCKS / blocks)) * 8);
       let batch = this.batches.get(size);
-      if (!batch) this.batches.set(size, batch = { wide: 2 ** (size / 8), starts: [], counts: [] });
+      if (!batch) this.batches.set(size, batch = { wide: 2 ** (size / 8), tiles: [], counts: [] });
       const length = blockStart(count, blocks);
-      batch.starts.push(start);
+      batch.tiles.push(tile);
       batch.counts.push(length);
       this.drawn += length;
     }
   }
 
   private draw(renderer: WebGLRenderer) {
-    const { gl, many, batches, material } = this;
+    const { gl, batches, material } = this;
     if (!batches.size) return;
     // The type definitions leave out the program a material was compiled to.
-    const { currentProgram } = renderer.properties.get(material) as { currentProgram: { getUniforms(): { map: Record<string, { addr: WebGLUniformLocation }> } } };
-    const { addr } = currentProgram.getUniforms().map.wide!;
-    for (const { wide, starts, counts } of batches.values()) {
-      gl.uniform1f(addr, wide);
-      if (many) many.multiDrawArraysWEBGL(gl.POINTS, starts, 0, counts, 0, starts.length);
-      else starts.forEach((start, i) => gl.drawArrays(gl.POINTS, start, counts[i]!));
+    const { currentProgram } = renderer.properties.get(material) as { currentProgram: {
+      getUniforms(): { map: Record<string, { addr: WebGLUniformLocation }> };
+      getAttributes(): Record<string, { location: number }>;
+    } };
+    const { wide: width, start: first } = currentProgram.getUniforms().map;
+    const { location } = currentProgram.getAttributes().spot!;
+    for (const { wide, tiles, counts } of batches.values()) {
+      gl.uniform1f(width!.addr, wide);
+      tiles.forEach(({ buffer, start }, i) => {
+        gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+        gl.vertexAttribPointer(location, STRIDE, gl.UNSIGNED_SHORT, false, STRIDE * 2, 0);
+        gl.uniform1i(first!.addr, start);
+        gl.drawArrays(gl.POINTS, 0, counts[i]!);
+      });
     }
+    gl.bindBuffer(gl.ARRAY_BUFFER, null);
   }
 }
 

@@ -18,8 +18,8 @@ export class Material {
   /** Where the switch is gliding to, or null while it rests or is held. */
   private goal: number | null = null;
 
-  /** Each choice is a name and the icon that goes with it. */
-  constructor(stops: [name: string, icon: string][], onChange: (value: number) => void) {
+  /** Each choice is a name and the icon that goes with it. `first` is the one it starts on. */
+  constructor(stops: [name: string, icon: string][], first: number, onChange: (value: number) => void) {
     this.onChange = onChange;
     this.buttons = stops.map(([name, icon], i) => {
       const button = document.createElement('button');
@@ -71,16 +71,11 @@ export class Material {
       this.choose(next);
       this.buttons[next]!.focus();
     });
-    this.put(0);
+    this.rest = first;
+    this.put(first / (stops.length - 1));
   }
 
   get value() { return this.now; }
-
-  /** The choice it rests at, or null while it moves. */
-  get resting() {
-    const at = this.now * (this.buttons.length - 1);
-    return this.goal === null && Number.isInteger(at) ? at : null;
-  }
 
   /** Whether the photo is on its way out. */
   get leaving() { return this.goal !== null && this.goal <= this.last; }

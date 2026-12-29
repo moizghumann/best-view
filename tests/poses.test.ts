@@ -47,3 +47,12 @@ test('roll is how far a photo leans, whichever way it looks', () => {
   photo.quaternion.copy(djiQuaternion(130, -40, 5));
   expect(photoRoll(photo)).toBeCloseTo(MathUtils.degToRad(5));
 });
+
+test('takes the outline of the clean model only when it covers every metre', () => {
+  const raw = valid();
+  const model = { tower: 'tower.ply', surroundings: 'surroundings.ply', clean: 'clean.glb' };
+  raw.model = { ...model, cleanReach: new Array(72).fill(1) };
+  expect(parsePoses(raw).model!.cleanReach).toHaveLength(72);
+  raw.model = { ...model, cleanReach: [1, 2] };
+  expect(() => parsePoses(raw)).toThrow('clean model reach');
+});

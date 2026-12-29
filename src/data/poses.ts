@@ -1,4 +1,5 @@
 import { MathUtils, Quaternion, Vector3 } from 'three';
+import { FLOORS } from '../scene/look.ts';
 
 /** `poses.json`, as the data scripts write it. World axes are x east, y up, z south, in metres. */
 export interface PosesFile {
@@ -24,6 +25,8 @@ export interface PosesFile {
     clean?: string;
     /** The clean model in fewer bytes, made by scripts/pack.ts. */
     cleanLight?: string;
+    /** How far out the clean model stands at each metre of height, worked out by scripts/site.ts. */
+    cleanReach?: number[];
     /** The drawn model as a zipped OBJ, to download. */
     cleanDownload?: string;
   };
@@ -143,6 +146,7 @@ export function parsePoses(raw: unknown): Tower {
       ...(raw.model.download !== undefined && { download: text(raw.model.download, 'model download') }),
       ...(raw.model.clean !== undefined && { clean: text(raw.model.clean, 'clean model') }),
       ...(raw.model.cleanLight !== undefined && { cleanLight: text(raw.model.cleanLight, 'light clean model') }),
+      ...(raw.model.cleanReach !== undefined && { cleanReach: numbers(raw.model.cleanReach, FLOORS, 'clean model reach') }),
       ...(raw.model.cleanDownload !== undefined && { cleanDownload: text(raw.model.cleanDownload, 'clean model download') }),
     } : null,
     sheet: raw.sheet === undefined ? null : parseSheet(raw.sheet),
