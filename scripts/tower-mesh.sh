@@ -11,7 +11,7 @@ project=${1:-tower}
 points=${2:-opensfm/undistorted/openmvs}
 mkdir -p "data/odm/$project/tower-mesh/textured"
 # Pixels between points. The finer clouds have too many for the memory otherwise.
-case $points in tower-1) apart=2 ;; tower-0) apart=2.5 ;; *) apart=1 ;; esac
+case $points in tower-1) apart=2.5 ;; tower-0) apart=3 ;; *) apart=1 ;; esac
 
 docker run --rm -i -v "$PWD/data/odm":/datasets --entrypoint python3 opendronemap/odm \
   - "/datasets/$project" "$points" < scripts/visible_points.py
@@ -36,6 +36,8 @@ docker run --rm -v "$PWD/data/odm":/datasets --entrypoint sh opendronemap/odm -c
   /code/SuperBuild/install/bin/texrecon "$1/opensfm/undistorted/reconstruction.nvm" whole.ply \
     textured/odm_textured_model_geo -d gmi -o gauss_clamping -t none --no_intermediate_results --max_texture_size=8192
   model=$PWD/textured/odm_textured_model_geo
+  # A sliver of a triangle has no direction, and the converter stops at one.
+  sed -i "/^vn .*nan/c vn 0 0 1" "$model.obj"
   cd /code
   python3 -c "import sys; from opendm.gltf import obj2glb; obj2glb(sys.argv[1] + \".obj\", sys.argv[1] + \".glb\")" "$model"' \
   sh "/datasets/$project"

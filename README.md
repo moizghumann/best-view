@@ -31,6 +31,9 @@ struts and antennas apart, go on from a finished `full` run:
 
 The last word is the run that the surroundings come from, `full` or `tower`.
 
+What is in the viewer now goes further: photos corrected for the drone's movement, a clean 3D model
+fitted to them, and points laid on it. The steps are in [scripts/clean](scripts/clean/README.md).
+
 Last, make it quick to load. Do this again after every change to the points, the 3D model or the photos:
 
     npm run pack

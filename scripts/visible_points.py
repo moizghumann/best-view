@@ -23,6 +23,10 @@ CLOSE = 0.006
 # Metres around the tower where every point counts, and how many are enough for the ground outside it.
 STEEL = 7.5
 GROUND = 600_000
+# Metres between points: OpenMVS merges closer ones anyway, but only after loading them all.
+APART = 0.006
+# Photos to keep for each point. More only fill the memory.
+MOST = 16
 
 
 def read_cloud(path):
@@ -62,29 +66,43 @@ np.savetxt(f'{project}/tower-mesh/middle.txt', middle)
 print(f'tower at {east:.2f} m east, {north:.2f} m north')
 away = np.hypot(points[:, 0] - east, points[:, 1] - north)
 steel, ground = points[away < STEEL], points[(away >= STEEL) & (away < REACH)]
+cell = np.floor((steel - steel.min(0)) / APART).astype(np.int64)
+size = cell.max(0) + 1
+steel = steel[np.unique((cell[:, 0] * size[1] + cell[:, 1]) * size[2] + cell[:, 2], return_index=True)[1]]
+del cell
 points = np.concatenate([steel, np.random.default_rng(1).permutation(ground)[:GROUND]])
-seen_point, seen_image = [], []
-for path in sorted(glob.glob(f'{source}/depthmaps/*.dmap')):
+
+
+def seen_in(path):
+    """The image's number, and the points it sees."""
     image, lens, turn, place, depths = read_depths(path)
-    local = (points - place) @ turn.T
-    ahead = np.flatnonzero(local[:, 2] > 0.5)
-    u, v, z = (local[ahead] @ lens.T).T
-    x, y = np.rint(u / z).astype(int), np.rint(v / z).astype(int)
+    local = ((points - place) @ turn.T).astype(np.float32)
+    ahead = np.flatnonzero(local[:, 2] > 0.5).astype(np.int32)
+    u, v, z = (local[ahead] @ lens.T.astype(np.float32)).T
+    x, y = np.rint(u / z).astype(np.int32), np.rint(v / z).astype(np.int32)
     down, across = depths.shape
     inside = (x >= 0) & (x < across) & (y >= 0) & (y < down)
     ahead, x, y, z = ahead[inside], x[inside], y[inside], z[inside]
-    ok = np.abs(depths[y, x] - z) < CLOSE * z
-    seen_point.append(ahead[ok].astype(np.int32))
-    seen_image.append(np.full(ok.sum(), image, np.uint32))
-seen_point, seen_image = np.concatenate(seen_point), np.concatenate(seen_image)
-order = np.lexsort((seen_image, seen_point))
-seen_point, seen_image = seen_point[order], seen_image[order]
-views = np.bincount(seen_point, minlength=len(points))
+    return image, ahead[np.abs(depths[y, x] - z) < CLOSE * z]
+
+
+# Millions of points in hundreds of photos: what is seen goes to disk, or it fills the memory.
+notes = f'{project}/tower-mesh/seen'
+os.makedirs(notes, exist_ok=True)
+views = np.zeros(len(points), np.int32)
+images = []
+for path in glob.glob(f'{source}/depthmaps/*.dmap'):
+    image, seen = seen_in(path)
+    views[seen] += 1
+    np.save(f'{notes}/{image}.npy', seen)
+    images.append(image)
+images.sort()
 
 keep = views >= 2
-seen_image = seen_image[keep[seen_point]]
+place_of = np.cumsum(keep) - 1
 points, views = points[keep], views[keep]
-print(f'{len(keep)} points, {len(points)} seen in two photos or more, {views.mean():.1f} photos each')
+print(f'{len(keep)} points, {len(points)} seen in two photos or more, {views.mean():.1f} photos each', flush=True)
+seen_by, views = views, np.minimum(views, MOST)
 
 # The scene that OpenMVS started from has the cameras. Keep that part and put these points after it.
 # The layout is in OpenMVS, libs/MVS/Interface.h.
@@ -134,14 +152,26 @@ word = starts[:-1] // 4
 for axis in range(3):
     body[word + axis] = points[:, axis].astype('<f4').view('<u4')
 body[word + 3] = views
-first = np.concatenate([[0], np.cumsum(views)])[:-1]
-slot = np.repeat(word + 5, views) + 2 * (np.arange(len(seen_image)) - np.repeat(first, views))
-body[slot] = seen_image
-body[slot + 1] = np.float32(1).view('<u4')
+slot = word + 5
+one = np.float32(1).view('<u4')
+turn_of = np.zeros(len(points), np.int64)
+for image in images:                    # in order, because OpenMVS expects each point's views sorted
+    seen = np.load(f'{notes}/{image}.npy')
+    seen = place_of[seen[keep[seen]]]
+    # Every point keeps photos spread evenly over all that see it.
+    nth, of = turn_of[seen], seen_by[seen]
+    turn_of[seen] += 1
+    kept = np.minimum(of, MOST)
+    seen = seen[(nth + 1) * kept // of > nth * kept // of]
+    body[slot[seen]] = image
+    body[slot[seen] + 1] = one
+    slot[seen] += 2
+    os.remove(f'{notes}/{image}.npy')
+os.rmdir(notes)
 with open(f'{project}/tower-mesh/cloud.mvs', 'wb') as file:
     file.write(scene[:at])
     file.write(struct.pack('<Q', len(points)))
-    file.write(body.tobytes())
+    body.tofile(file)
     file.write(struct.pack('<5Q', 0, 0, 0, 0, 0))   # no normals, colours or lines
     if version > 1:
         file.write(np.eye(4).tobytes())

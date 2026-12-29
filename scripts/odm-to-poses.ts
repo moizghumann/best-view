@@ -38,7 +38,7 @@ const NEAR = existsSync(farFile) ? 50 : 78;
 const TOWER = 9;
 /** Farther away than this the photos see things too flat to place well. */
 const FAR = 400;
-const LIMITS = { tower: 12_000_000, surroundings: 5_000_000 };
+const LIMITS = { tower: 15_000_000, surroundings: 5_000_000 };
 
 const dji = JSON.parse(await readFile(`${out}poses.json`, 'utf8')) as PosesFile;
 const [reconstruction] = JSON.parse(
@@ -78,6 +78,8 @@ const poses = posesFromOdm(shots, ground, dji, ORBITS, top - ground, {
   tower: 'tower.ply',
   surroundings: 'surroundings.ply',
   ...(hasModel && { mesh: 'tower.glb', download: 'tower-obj.zip' }),
+  // Drawn by scripts/clean/export.py, and kept through a new export.
+  ...(existsSync(`${out}clean.glb`) && { clean: 'clean.glb', cleanDownload: 'clean-obj.zip' }),
 });
 if (hasModel) {
   await convertModel(textured, `${out}tower.glb`, ground);
