@@ -1,8 +1,4 @@
-import { calm, spring, type Moving } from './spring.ts';
-
-/** The switch glides on a spring, just loose enough to feel its weight. */
-const PACE = 10.5;
-const DAMPING = 0.82;
+const GLIDE_MS = 700;
 /** Pixels of movement that turn a click into a drag. */
 const DRAG = 4;
 
@@ -100,30 +96,29 @@ export class Material {
   private glide(value: number) {
     if (this.goal === value) return;                       // already on its way
     this.goal = value;
+    const from = this.now;
     const run = ++this.run;
-    let last = 0;
-    let moving: Moving = { at: this.now, speed: 0 };
+    const length = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : GLIDE_MS;
+    let start = 0;
     const step = (now: number) => {
       if (this.run !== run) return;
-      moving = spring(moving, value, last ? now - last : 16, PACE, DAMPING);
-      last = now;
-      const there = calm() || (Math.abs(moving.at - value) < 0.002 && Math.abs(moving.speed) < 0.02);
-      this.put(there ? value : moving.at);
+      start ||= now;
+      const t = Math.min((now - start) / length, 1);
+      this.put(t === 1 ? value : from + (value - from) * (1 - (1 - t) ** 3));
       this.onChange(this.now);
-      if (there) this.goal = null;
-      else requestAnimationFrame(step);
+      if (t < 1) requestAnimationFrame(step);
+      else this.goal = null;
     };
     requestAnimationFrame(step);
   }
 
-  /** `value` may be a little past either end while the switch swings. Only the lit part shows that. */
   private put(value: number) {
-    this.now = Math.min(Math.max(value, 0), 1);
+    this.now = value;
     const last = this.buttons.length - 1;
-    this.handle.style.translate = `${(this.now + (value - this.now) * 0.5) * last * 100}% 0`;
+    this.handle.style.translate = `${value * last * 100}% 0`;
     this.buttons.forEach((button, i) => {
-      button.ariaChecked = String(i === Math.round(this.now * last));
-      button.tabIndex = i === Math.round(this.now * last) ? 0 : -1;
+      button.ariaChecked = String(i === Math.round(value * last));
+      button.tabIndex = i === Math.round(value * last) ? 0 : -1;
     });
   }
 }

@@ -1,10 +1,9 @@
 /**
  * Turns the reconstruction in public/tower into small files that the viewer can stream: a first,
  * coarse picture of everything, and more points for each part of it, to be loaded when it is
- * looked at. Every point is kept, and colours on the tower that stand out from all their neighbours
- * are evened out. The 3D model and the photos get lighter copies too. Run it after
- * scripts/odm-to-poses.ts, which writes a new poses-odm.json. Until then the viewer reads the large
- * PLY files.
+ * looked at. Every point is kept, with its colour. The 3D model and the photos get lighter copies
+ * too. Run it after scripts/odm-to-poses.ts, which writes a new poses-odm.json. Until then the
+ * viewer reads the large PLY files.
  * Usage: pack.ts [folder]
  */
 import { createHash } from 'node:crypto';
@@ -13,15 +12,11 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { deflateRaw } from 'node:zlib';
 import { Vector3 } from 'three';
-import { steadyColors } from '../src/data/colors.ts';
 import { encodeBlocks, LEVELS } from '../src/data/pack.ts';
 import { readPly } from '../src/data/ply.ts';
 import type { PosesFile } from '../src/data/poses.ts';
 import { levelFile, packScan, PARTS, type ScanFile } from '../src/data/scan.ts';
 import { drawSheet, lightenModel, lightenPhotos } from './lighten.ts';
-
-/** How far around a point on the tower to look for colours that it should agree with, in metres. */
-const STEADY = 0.03;
 
 const folder = process.argv[2] ?? fileURLToPath(new URL('../public/tower', import.meta.url));
 const deflate = promisify(deflateRaw);
@@ -36,10 +31,10 @@ const [towerFile, aroundFile] = await Promise.all([
 
 const [x, z] = poses.tower.center;
 const { clouds, data, fade, solid } = packScan(
-  { tower: steadyColors(readPly(towerFile), STEADY), surroundings: readPly(aroundFile) }, new Vector3(x, 0, z));
+  { tower: readPly(towerFile), surroundings: readPly(aroundFile) }, new Vector3(x, 0, z));
 
 // A new folder for new points, so that a browser never mixes them with old ones it has kept.
-const id = createHash('sha256').update(`steady ${STEADY}`).update(towerFile).update(aroundFile).digest('hex').slice(0, 10);
+const id = createHash('sha256').update(towerFile).update(aroundFile).digest('hex').slice(0, 10);
 const out = `${folder}/pack/${id}`;
 await mkdir(out, { recursive: true });
 

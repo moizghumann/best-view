@@ -70,6 +70,6 @@ While developing, `?data=/another-folder` reads a different tower from `public`,
 - `src/data`: the `poses.json` format, and the conversions from DJI and OpenDroneMap
 - `src/match`: what the view is aimed at, and which photo shows it best
 - `src/scene`: the 3D tower, the capture layer and the camera. `cloud.ts` chooses which points to draw,
-  `lamps.ts` lays the photos over them, and `pipeline.ts` turns each frame into the finished picture.
-  A moving view draws as much of each frame as the graphics card has time for, a still one draws it all
+  and `pipeline.ts` lights them and turns each frame into the finished picture. Every frame is drawn at
+  full size. When frames come slowly, a moving view uses fewer points, and a still one uses them all
 - `fixtures`: the made-up tower, used by the tests and by `npm run placeholder`

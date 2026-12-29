@@ -25,7 +25,7 @@ const material = (map: Texture | null, look: Look) => new ShaderMaterial({
       if (!replaced(vWorld)) discard;
       vec3 color = mix(texture2D(map, vUv).rgb, vec3(0.35), plain);
       float onTower = 1.0 - smoothstep(6.0, 9.0, distance(vWorld.xz, center.xz));
-      gl_FragColor = vec4(pow(color, vec3(1.0 / 2.4)) * 1.055 - 0.055, tag(step(0.5, onTower * smoothstep(1.5, 3.0, vWorld.y)), 0.0));
+      gl_FragColor = vec4(pow(color, vec3(1.0 / 2.4)) * 1.055 - 0.055, step(0.5, onTower * smoothstep(1.5, 3.0, vWorld.y)));
     }`,
 });
 

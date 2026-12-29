@@ -1,6 +1,5 @@
 import type { Photo } from './data/poses.ts';
 import type { Measure } from './match/picker.ts';
-import { calm } from './spring.ts';
 
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -37,8 +36,6 @@ export class Panel {
   /** The small photos made so far, kept so that they never load twice. */
   private readonly small = new Map<Photo, HTMLLIElement>();
   private sharpening = 0;
-  /** A photo on its way to the frame. */
-  private landing: HTMLElement | null = null;
 
   onFly: (photo: Photo) => void = () => {};
   /** Takes the photo off the 3D view. */
@@ -164,29 +161,6 @@ export class Panel {
     else delete image.dataset.sharp;
   }
 
-  /** Takes a small photo across to the frame, where the large one then takes its place. */
-  private carry(image: HTMLImageElement) {
-    if (calm()) return;
-    const [from, to] = [image.getBoundingClientRect(), this.frame.getBoundingClientRect()];
-    const flying = image.cloneNode() as HTMLImageElement;
-    flying.className = 'flying';
-    Object.assign(flying.style, { left: `${to.x}px`, top: `${to.y}px`, width: `${to.width}px`, height: `${to.height}px` });
-    document.body.append(flying);
-    // Moved and cut to shape without laying the page out again: scaled evenly, and clipped to the tile.
-    const scale = Math.max(from.width / to.width, from.height / to.height);
-    const [cutX, cutY] = [(to.width - from.width / scale) / 2, (to.height - from.height / scale) / 2];
-    const [x, y] = [from.x + from.width / 2 - to.x - to.width / 2, from.y + from.height / 2 - to.y - to.height / 2];
-    flying.animate([
-      { transform: `translate(${x}px, ${y}px) scale(${scale})`, clipPath: `inset(${cutY}px ${cutX}px round ${4 / scale}px)` },
-      { transform: 'none', clipPath: 'inset(0 round 4px)' },
-    ], { duration: 520, easing: 'cubic-bezier(0.22, 1, 0.3, 1)', fill: 'both' });
-    this.landing?.remove();
-    this.landing = flying;
-    setTimeout(() => {
-      flying.animate({ opacity: [1, 0] }, { duration: 240, fill: 'forwards' }).finished.then(() => flying.remove(), () => {});
-    }, 560);
-  }
-
   private make(photo: Photo): HTMLLIElement {
     const image = new Image();
     image.src = photo.thumb;
@@ -194,10 +168,7 @@ export class Panel {
     const button = document.createElement('button');
     button.type = 'button';
     button.append(image, document.createElement('b'), ' ', document.createElement('span'));
-    button.addEventListener('click', () => {
-      this.carry(image);
-      this.onOpen(photo);
-    });
+    button.addEventListener('click', () => this.onOpen(photo));
     const item = document.createElement('li');
     item.append(button);
     this.small.set(photo, item);

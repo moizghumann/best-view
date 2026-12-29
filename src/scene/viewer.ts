@@ -1,4 +1,4 @@
-import { MathUtils, Matrix4, PerspectiveCamera, Quaternion, Raycaster, Scene, Vector2, type Group, Vector3, WebGLRenderer, type WebGLRenderTarget } from 'three';
+import { MathUtils, Matrix4, PerspectiveCamera, Quaternion, Raycaster, Scene, Vector2, type Group, Vector3, WebGLRenderer } from 'three';
 import type { Photo, Tower } from '../data/poses.ts';
 import type { Scan } from '../data/scan.ts';
 import type { View } from '../match/picker.ts';
@@ -8,10 +8,8 @@ import { findTarget } from '../match/target.ts';
 import { Captures } from './captures.ts';
 import { CloudView } from './cloud.ts';
 import { aimPoint, fittedFov, flightPath } from './framing.ts';
-import { Lamps } from './lamps.ts';
-import { makeLight, makeLook, NO_MODEL, type Light, type Look } from './look.ts';
+import { DAYLIGHT, lampOf, makeLight, makeLook, NO_MODEL, type Light, type Look } from './look.ts';
 import { loadMesh } from './mesh.ts';
-import { calm } from '../spring.ts';
 import { Pipeline, type Shift } from './pipeline.ts';
 import { Rig } from './rig.ts';
 
@@ -19,6 +17,7 @@ const SETTLE_MS = 150;
 /** How long a flight takes: at least this, and more for every metre. */
 const FLIGHT_MS = 950;
 const FLIGHT_PER_METRE = 13;
+const LAMP_MS = 450;
 const LONGEST_FLIGHT = 2100;
 /** How closely the view follows the drone along a flight. */
 const FOLLOW_MS = 900;
@@ -27,14 +26,12 @@ const LENS = 0.0034;
 /** How quickly that comes and goes when a photo is laid over the view. */
 const LENS_MS = 160;
 /**
- * Pixels between neighbouring points in one frame, at least. Each frame draws other points, so that
- * the picture they add up to holds them all.
+ * Pixels between neighbouring points, at least. A still view gets every point that could be seen.
+ * A moving one gets fewer when the frames come slowly.
  */
+const STILL = 0.6;
 const FINEST = 1;
-/** How much further apart they may be in each frame of a moving view. */
-const MOVING = 1.45;
-/** The least width of a point, in pixels. */
-const SMALLEST = 1.3;
+const COARSEST = 2;
 /** A very large window is drawn a little less finely, so that it moves as smoothly as a small one. */
 const MOST_PIXELS = 7e6;
 /** How close to a point a click has to be. */
@@ -43,17 +40,13 @@ const CLICK_PIXELS = 5;
 const WARM_UP = 3;
 /** How long the scene takes to appear, in seconds. */
 const REVEAL = 4.6;
-const REVEALED = 6.5;
+const REVEALED = 5;
 /** The edge between model and points starts at this height, and follows the slider this closely. */
 const LOWEST = -12;
-const FRONT_MS = 260;
-/**
- * While the view moves, frames that miss the screen's beat draw a smaller share of the pixels anew,
- * down to this. A view at rest always gets them all.
- */
-const LEAST_SHARE = 0.55;
-/** Frames in a row that have to be in time before the share goes up again. */
-const EASY = 24;
+const FRONT_MS = 90;
+/** Slower than this and moving views are drawn with fewer points. */
+const SLOW_FRAME_MS = 24;
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 /** On a phone, or where data is dear. */
 const lightly = () => matchMedia('(pointer: coarse) and (max-width: 64rem)').matches
   || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData === true;
@@ -91,14 +84,12 @@ export class Viewer {
   measuring = false;
   private readonly look: Look;
   private readonly light: Light;
-  private readonly lamps: Lamps;
   private readonly captures: Captures;
   /** The photo whose frame the stage is sized to hold. */
   private framed: Photo;
-  private share = 1;
-  /** How long the screen shows each frame, in milliseconds, as far as can be told. */
-  private beat = 1000 / 60;
-  private easy = 0;
+  private lamp: Photo | null = null;
+  private lampSince = 0;
+  private coarse = 1.5;
   private readonly finest: number;
   private bornAt = 0;
   private frames = 0;
@@ -134,8 +125,6 @@ export class Viewer {
     this.cloud.eager = !light;
     this.finest = light ? 1.4 : FINEST;
     this.solid = scan.solid;
-    this.lamps = new Lamps(this.renderer, this.light, (camera, target) => this.takeSight(camera, target), light);
-    this.lamps.calm = calm();
     this.scene.add(this.cloud.group);
     this.captures = new Captures(tower, this.pipeline, () => { this.dirty = true; });
     this.over.add(this.captures.group);
@@ -176,26 +165,13 @@ export class Viewer {
   /** Marks the photo in the capture layer, and lights what it shows. Without one, all is lit. */
   markPhoto(photo: Photo | null) {
     this.captures.mark(photo);
-    if (this.ride && !this.ride.ending) return;
-    this.lamps.set(photo, this.seen()[1] ?? this.tower.center, performance.now());
-    this.dirty = true;
-  }
-
-  /** Has photos ready that may be asked for next. */
-  prepare(photos: Photo[]) { this.lamps.prepare(photos); }
-
-  /** Draws how far a photo sees in each direction, to know what it shows and what is hidden from it. */
-  private takeSight(camera: PerspectiveCamera, target: WebGLRenderTarget) {
-    const { look, renderer } = this;
-    const [reveal, stir] = [look.reveal.value, look.stir.value];
-    [look.reveal.value, look.stir.value] = [100, 0];
-    const perMetre = target.height / 2 / Math.tan(MathUtils.degToRad(camera.fov) / 2);
-    this.cloud.choose({ camera, perMetre, apart: 0.8, smallest: 1.5, turn: 0 }, false);
-    renderer.setRenderTarget(target);
-    renderer.clear();
-    renderer.render(this.scene, camera);
-    renderer.setRenderTarget(null);
-    [look.reveal.value, look.stir.value] = [reveal, stir];
+    if ((this.ride && !this.ride.ending) || (photo === this.lamp && this.lampSince)) return;
+    this.lamp = photo;
+    const { lampFrom, lampTo, lampMix } = this.light;
+    lampFrom.value.copy(lampTo.value);
+    lampTo.value.copy(photo ? lampOf(photo) : DAYLIGHT);
+    lampMix.value = 0;
+    this.lampSince = performance.now();
   }
 
   /** Keeps everything sharp, to compare the scene with a photo. */
@@ -233,9 +209,8 @@ export class Viewer {
       position: from.position.clone().lerp(to.position, t),
       quaternion: new Quaternion().slerpQuaternions(from.quaternion, to.quaternion, t),
     };
-    this.lamps.between(from, from.flight === to.flight ? to : from, t);
-    const next = Math.floor(at);
-    this.lamps.prepare(photos.slice(next, next + 5));
+    this.light.lampTo.value.copy(lampOf(now));
+    this.light.lampMix.value = 1;
     this.dirty = true;
 
     const { center, height } = this.tower;
@@ -252,6 +227,7 @@ export class Viewer {
   endRide() {
     if (this.ride?.follow) this.ride.ending = true;
     else this.ride = null;
+    this.lamp = null;
   }
 
   /** 1 leaves everything outside the photo grey, 0 shows every colour. */
@@ -378,40 +354,25 @@ export class Viewer {
       this.rig.adopt();
     }
 
-    this.pace(passed);
+    const moving = !this.settled;
+    if (moving && passed < 500) {
+      if (passed > SLOW_FRAME_MS) this.coarse = Math.min(this.coarse * 1.1, COARSEST);
+      else if (passed < 13) this.coarse = Math.max(this.coarse * 0.98, this.finest);
+    }
     if (this.dirty || this.pipeline.unfinished) {
       const ratio = this.renderer.getPixelRatio();
       const { camera, scene, over, shift, pipeline, dirty } = this;
       const perMetre = this.stage.clientHeight * ratio / 2 / Math.tan(MathUtils.degToRad(camera.fov) / 2);
-      const share = dirty ? this.share : 1;
-      this.cloud.choose({
-        camera, perMetre: perMetre * share, smallest: SMALLEST, turn: pipeline.turn,
-        apart: dirty ? this.finest * MOVING : this.finest,
-      });
+      this.cloud.choose({ camera, perMetre, smallest: ratio, apart: moving ? this.coarse : STILL * this.finest });
       pipeline.blur(camera, this.tower.center, this.lens * perMetre);
-      pipeline.render({ solid: scene, over, camera, still: !dirty, shift, share });
+      pipeline.render(scene, over, camera, !dirty, shift);
       this.dirty = false;
-    }
-  }
-
-  /** Keeps up with the screen, whatever else keeps the graphics card busy. */
-  private pace(passed: number) {
-    if (passed > 200) return;                              // a hidden or sleeping page says nothing
-    // The quickest frames show the beat. It drifts up slowly, for a window that changes screens.
-    this.beat = passed > 4 ? Math.min(this.beat * 1.0005, passed, 1000 / 60) : this.beat;
-    if (this.settled) return;
-    if (passed > this.beat * 1.45) {
-      this.share = Math.max(this.share * 0.94, LEAST_SHARE);
-      this.easy = 0;
-    } else if (++this.easy > EASY) {
-      this.share = Math.min(this.share * 1.03, 1);
-      this.easy = EASY / 2;
     }
   }
 
   /** Steps the opening, the change of lamp, and the change between points and model. */
   private animate(now: number, passed: number) {
-    const { reveal, modelFront, stir } = this.look;
+    const { reveal, modelFront } = this.look;
     const lens = this.sharp ? 0 : LENS;
     if (this.lens !== lens) {
       this.lens += (lens - this.lens) * (1 - Math.exp(-passed / LENS_MS));
@@ -424,8 +385,7 @@ export class Viewer {
       if (left) this.dirty = true;
       if (Math.abs(left) < 0.05) modelFront.value = this.modelShare ? end : NO_MODEL;
       else modelFront.value += left * (calm() ? 1 : 1 - Math.exp(-passed / FRONT_MS));
-      stir.value = calm() ? 0 : MathUtils.smoothstep(Math.abs(left), 0, 9);
-    } else stir.value = 0;
+    }
     if (this.captures.step(calm() ? Infinity : Math.min(passed, 100))) this.dirty = true;
     if (reveal.value < REVEALED) {
       this.bornAt ||= now;
@@ -433,11 +393,12 @@ export class Viewer {
       if (reveal.value > REVEALED) reveal.value = 100;
       this.dirty = true;
     }
-    if (this.lamps.step(now, passed)) this.dirty = true;
-    if (this.cloud.stream()) {
-      this.lamps.refresh();
+    const { lampMix } = this.light;
+    if (lampMix.value < 1) {
+      lampMix.value = calm() ? 1 : MathUtils.smoothstep(now - this.lampSince, 0, LAMP_MS);
       this.dirty = true;
     }
+    if (this.cloud.stream()) this.dirty = true;
   }
 
   private seen(): [View, Vector3 | null] {
@@ -475,7 +436,7 @@ export class Viewer {
   /** The point that was clicked on, read from the picture, or null when there is nothing near it. */
   private pointUnder(x: number, y: number): Vector3 | null {
     const box = this.canvas.getBoundingClientRect();
-    const { x: width, y: height } = this.pipeline.size.value;
+    const { x: width, y: height } = this.pipeline.resolution.value;
     const at = new Vector2((x - box.left) / box.width * width, (1 - (y - box.top) / box.height) * height).floor();
     const reach = Math.round(CLICK_PIXELS * this.renderer.getPixelRatio());
     const { near, far } = this.camera;
