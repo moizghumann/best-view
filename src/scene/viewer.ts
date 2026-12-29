@@ -212,6 +212,7 @@ export class Viewer {
   fetchModel(kind: Kind) {
     const own = this.models[kind];
     if (!own || own.coming) return;
+    own.failed = false;
     own.coming = this.loadModel(own.url, kind).catch((error: Error) => {
       console.warn(`The 3D model could not be loaded. ${error.message}`);
       own.failed = true;
@@ -428,7 +429,8 @@ export class Viewer {
       if (scanned?.model) scanned.model.scene.visible = uses.scanned;
       this.dirty = true;
     }
-    const waiting = wanted.share > 0 && !(wanted.scanned ? ready.scanned : ready.clean);
+    const chosen = wanted.scanned ? scanned : clean;
+    const waiting = wanted.share > 0 && !chosen?.model && !chosen?.failed;
     if (waiting !== this.waiting) this.events.onWait(this.waiting = waiting);
 
     // Never while something moves, unless the person is waiting for it.
