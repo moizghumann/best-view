@@ -76,6 +76,12 @@ export class Material {
 
   get value() { return this.now; }
 
+  /** The choice it rests at, or null while it moves. */
+  get resting() {
+    const at = this.now * (this.buttons.length - 1);
+    return this.goal === null && Number.isInteger(at) ? at : null;
+  }
+
   /** Whether the photo is on its way out. */
   get leaving() { return this.goal !== null && this.goal <= this.last; }
 

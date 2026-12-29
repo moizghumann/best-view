@@ -7,9 +7,10 @@ export interface Look extends Record<string, IUniform> {
   towerHeight: IUniform<number>;
   /** Seconds since the scene began to appear. */
   reveal: IUniform<number>;
-  /** The height up to which the 3D model has replaced the points, and how far out it reaches. */
+  /** The height up to which the 3D model has replaced the points. */
   modelFront: IUniform<number>;
-  modelReach: IUniform<number>;
+  /** How far out from the centre line it replaces them, for each metre of height. */
+  modelReach: IUniform<number[]>;
 }
 
 /**
@@ -28,6 +29,9 @@ export interface Light extends Record<string, IUniform> {
   fade: IUniform<Vector2>;
 }
 
+/** Metres of height that `modelReach` covers. */
+export const FLOORS = 72;
+
 /** Below every point, so nothing has been replaced. */
 export const NO_MODEL = -100;
 
@@ -42,7 +46,7 @@ export const makeLook = (center: Vector3, height: number): Look => ({
   towerHeight: { value: height },
   reveal: { value: 0 },
   modelFront: { value: NO_MODEL },
-  modelReach: { value: 30 },
+  modelReach: { value: new Array<number>(FLOORS).fill(0) },
 });
 
 export const makeLight = (fade: [number, number]): Light => ({
@@ -68,10 +72,11 @@ export const LOOK_GLSL = /* glsl */`
   uniform float towerHeight;
   uniform float reveal;
   uniform float modelFront;
-  uniform float modelReach;
+  uniform float modelReach[${FLOORS}];
 
   bool replaced(vec3 world) {
-    return world.y < modelFront && distance(world.xz, center.xz) < modelReach;
+    return world.y < modelFront
+      && distance(world.xz, center.xz) < modelReach[int(clamp(world.y, 0.0, ${FLOORS - 1}.0))];
   }
 `;
 

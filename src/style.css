@@ -174,6 +174,13 @@ body.measuring #canvas { cursor: crosshair; }
 #view input { position: absolute; opacity: 0; pointer-events: none; }
 #view label:has(:focus-visible) { outline: 1.5px solid #fff; outline-offset: -1px; }
 
+/* While the 3D model is on, a second choice stands over it: which one. */
+#draw { position: relative; }
+#build { position: absolute; bottom: calc(100% + 12px); left: 50%; display: flex; gap: 2px; margin: 0; padding: 3px; border: 1px solid var(--line); border-radius: 6px; background: var(--page); translate: -50%; opacity: 0; visibility: hidden; transition: opacity var(--quick), visibility var(--quick); }
+#material:has(button:nth-of-type(2)[aria-checked='true']) ~ #build { opacity: 1; visibility: visible; }
+#build[hidden] { display: none; }
+#view #build label { height: 26px; }
+
 /* What a tool does, and its key. Measure keeps its note until the first click. */
 .tip { position: absolute; bottom: calc(100% + 12px); left: 50%; display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--page); color: var(--text); pointer-events: none; opacity: 0; translate: -50% 4px; transition: opacity var(--quick), translate var(--quick); }
 .tip:not(:has(kbd)) { padding-right: 12px; }
@@ -272,7 +279,7 @@ body.loading :is(#view, #console) { opacity: 0; pointer-events: none; transition
   #panel { grid-area: 2 / 1; padding-bottom: 0; }
   #others { flex: none; height: 22rem; }
   #view { place-self: end stretch; margin: 0 var(--margin); }
-  #material { flex: 1; }
+  #draw { flex: 1; }
   #material button { padding: 0; }
   #material .icon, #download, #view hr:has(+ #download), .tip { display: none !important; }
   #console { grid-area: 3 / 1; padding: 0 var(--margin); }

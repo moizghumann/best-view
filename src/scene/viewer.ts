@@ -1,4 +1,4 @@
-import { MathUtils, Matrix4, PerspectiveCamera, Quaternion, Raycaster, Scene, Vector2, type Group, Vector3, WebGLRenderer } from 'three';
+import { MathUtils, Matrix4, PerspectiveCamera, Quaternion, Raycaster, Scene, Vector2, Vector3, WebGLRenderer } from 'three';
 import type { Photo, Tower } from '../data/poses.ts';
 import type { Scan } from '../data/scan.ts';
 import type { View } from '../match/picker.ts';
@@ -9,7 +9,7 @@ import { Captures } from './captures.ts';
 import { CloudView } from './cloud.ts';
 import { aimPoint, fittedFov, flightPath } from './framing.ts';
 import { DAYLIGHT, lampOf, makeLight, makeLook, NO_MODEL, type Light, type Look } from './look.ts';
-import { loadMesh } from './mesh.ts';
+import { loadMesh, type Model } from './mesh.ts';
 import { Pipeline, type Shift } from './pipeline.ts';
 import { Rig } from './rig.ts';
 
@@ -104,7 +104,9 @@ export class Viewer {
   private flight: ((now: number) => void) | null = null;
   /** Where the drone is along a flight being played, and whether the view goes with it. */
   private ride: { eye: Vector3; aim: Vector3; follow: boolean; ending?: boolean } | null = null;
-  private model: Promise<Group> | null = null;
+  private readonly models = new Map<string, Promise<Model>>();
+  private model: Model | null = null;
+  private wanted = '';
   /** How much of the tower is drawn as the model, from the ground up: 0 to 1. */
   private modelShare = 0;
 
@@ -180,16 +182,22 @@ export class Viewer {
   }
 
   /**
-   * Draws the tower as the textured model up to a height, and as points above it. The model is
-   * loaded the first time it is asked for.
+   * Draws the tower as a 3D model up to a height, and as points above it. A model is loaded the
+   * first time it is asked for. `clean` says that it was built, and not scanned.
    */
-  async setModel(url: string, share: number) {
-    if (share === this.modelShare) return;
+  async setModel(url: string, clean: boolean, share: number) {
+    if (share === this.modelShare && url === this.wanted) return;
     this.modelShare = share;
-    this.model ??= loadMesh(url, this.look);
-    const model = await this.model;
-    if (!model) return;
-    if (!model.parent) this.scene.add(model);
+    this.wanted = url;
+    if (!this.models.has(url)) this.models.set(url, loadMesh(url, this.look, clean));
+    const model = await this.models.get(url)!;
+    if (this.wanted !== url) return;                       // another one was asked for meanwhile
+    if (this.model !== model) {
+      if (this.model) this.scene.remove(this.model.scene);
+      this.scene.add(model.scene);
+      this.model = model;
+      this.look.modelReach.value = model.reach;
+    }
     const { modelFront } = this.look;
     if (modelFront.value === NO_MODEL) modelFront.value = LOWEST;
     this.dirty = true;

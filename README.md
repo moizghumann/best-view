@@ -49,9 +49,10 @@ In the viewer, the matching photo works as a lamp: what it shows keeps its colou
 is grey. Double-click anything to look closer. The bar under the tower has three groups,
 and whatever is on is lit:
 
-- how the tower is drawn: points, 3D model, or the photo laid over it. Drag the switch to see in between
+- how the tower is drawn: points, 3D model, or the photo laid over it. Drag the switch to see in between.
+  With the 3D model on, choose between the clean one, built to match the photos, and the scanned one
 - what to add: the spotlight, the flight paths, and measuring between two points
-- the 3D model, to download as an OBJ file
+- the 3D model on screen, to download as an OBJ file
 
 Along the bottom is a line for every photo, taller the better it matches the view. Point at one to
 preview it, drag along them to fly with the drone, or press play.
@@ -62,7 +63,7 @@ shift to move up and down it.
 Keys: F flies to the photo, left and right open the photos taken before and after it, space plays the
 flights, L turns the spotlight on and off, P shows the flight paths, M measures between two clicks, and
 Escape stops playing, stops measuring, or goes back to the best match. 1, 2 and 3 pick points, model or
-photo.
+photo, and 2 again changes to the other model.
 
 While developing, `?data=/another-folder` reads a different tower from `public`, and
 `?tower=stand-in` shows the stand-in.

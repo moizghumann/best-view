@@ -20,6 +20,12 @@ export interface PosesFile {
     light?: string;
     /** The same model as a zipped OBJ, to download. */
     download?: string;
+    /** A second model, drawn from the photos: real bars, pipes and flat panels. */
+    clean?: string;
+    /** The clean model in fewer bytes, made by scripts/pack.ts. */
+    cleanLight?: string;
+    /** The drawn model as a zipped OBJ, to download. */
+    cleanDownload?: string;
   };
   /** Every photo in one picture, row by row, made by scripts/pack.ts. */
   sheet?: Sheet;
@@ -135,6 +141,9 @@ export function parsePoses(raw: unknown): Tower {
       ...(raw.model.mesh !== undefined && { mesh: text(raw.model.mesh, 'model mesh') }),
       ...(raw.model.light !== undefined && { light: text(raw.model.light, 'model light') }),
       ...(raw.model.download !== undefined && { download: text(raw.model.download, 'model download') }),
+      ...(raw.model.clean !== undefined && { clean: text(raw.model.clean, 'clean model') }),
+      ...(raw.model.cleanLight !== undefined && { cleanLight: text(raw.model.cleanLight, 'light clean model') }),
+      ...(raw.model.cleanDownload !== undefined && { cleanDownload: text(raw.model.cleanDownload, 'clean model download') }),
     } : null,
     sheet: raw.sheet === undefined ? null : parseSheet(raw.sheet),
     photos: raw.photos.map(parsePhoto),

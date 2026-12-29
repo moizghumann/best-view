@@ -72,6 +72,14 @@ if (poses.model.mesh) {
   poses.model.light = light;
   console.log(`3D model: ${mb((await stat(from)).size)} is now ${mb((await stat(`${folder}/${light}`)).size)}`);
 } else delete poses.model.light;
+if (poses.model.clean) {
+  const from = `${folder}/${poses.model.clean}`;
+  const mark = createHash('sha256').update(await readFile(from)).digest('hex').slice(0, 6);
+  const light = `pack/${id}/clean-${mark}.glb`;
+  await lightenModel(from, `${folder}/${light}`);
+  poses.model.cleanLight = light;
+  console.log(`Clean model: ${mb((await stat(from)).size)} is now ${mb((await stat(`${folder}/${light}`)).size)}`);
+} else delete poses.model.cleanLight;
 await lightenPhotos(folder, poses);
 poses.sheet = { file: `pack/${id}/sheet.webp`, ...await drawSheet(folder, poses, `${out}/sheet.webp`) };
 await writeFile(posesPath, `${JSON.stringify(poses, null, 2)}\n`);

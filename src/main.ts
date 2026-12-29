@@ -43,6 +43,7 @@ async function readTower(name: string): Promise<Tower | null> {
     tower.model.surroundings = towerFileUrl(BASE, tower.model.surroundings);
     if (tower.model.pack) tower.model.pack = towerFileUrl(BASE, tower.model.pack);
     if (tower.model.mesh) tower.model.mesh = towerFileUrl(BASE, tower.model.light ?? tower.model.mesh);
+    if (tower.model.clean) tower.model.clean = towerFileUrl(BASE, tower.model.cleanLight ?? tower.model.clean);
   }
   if (tower.sheet) tower.sheet.file = towerFileUrl(BASE, tower.sheet.file);
   return tower;
@@ -66,7 +67,9 @@ const panel = new Panel();
 function start(tower: Tower, scan: Scan) {
   document.body.classList.remove('loading');
   const { photos, center } = tower;
-  const mesh = tower.model?.mesh;
+  const { mesh, clean, download, cleanDownload } = tower.model ?? {};
+  /** Which 3D model to show: the clean one, built to match the photos, or the one scanned from them. */
+  let built = clean !== undefined;
   let seen: { view: View; target: Vector3 | null } | null = null;
   let best: Photo | null = null;
   /** A photo the person opened. It stays until released or flown to. */
@@ -232,9 +235,14 @@ function start(tower: Tower, scan: Scan) {
       ?? photos.reduce((a, b) => (far(b) < far(a) ? b : a));
   };
 
-  const solid: [string, string][] = mesh ? [['3D model', 'model']] : [];
+  const hasModel = mesh !== undefined || clean !== undefined;
+  const solid: [string, string][] = hasModel ? [['3D model', 'model']] : [];
+  const showModel = (value: number) => {
+    const url = built ? clean : mesh;
+    if (url) void viewer.setModel(url, built, Math.min(value / 0.5, 1));
+  };
   const material = new Material([['Points', 'points'], ...solid, ['Photo', 'photo']], (value) => {
-    if (mesh) void viewer.setModel(mesh, Math.min(value / 0.5, 1));
+    showModel(value);
     if (value > material.last) {
       if (!laid && !material.leaving) {
         if (playing) strip.stop();
@@ -299,11 +307,19 @@ function start(tower: Tower, scan: Scan) {
     fact.append(bold, name);
     return fact;
   }));
-  if (tower.model?.download) {
-    const link = element<HTMLAnchorElement>('#download');
-    link.href = towerFileUrl(BASE, tower.model.download);
-    link.hidden = false;
-  }
+  const link = element<HTMLAnchorElement>('#download');
+  /** Offers the model on screen to download, and shows it when a model is on. */
+  const pickModel = (clean: boolean) => {
+    built = clean;
+    const file = built ? cleanDownload : download;
+    link.hidden = !file;
+    if (file) link.href = towerFileUrl(BASE, file);
+    element<HTMLInputElement>(built ? '#clean' : '#scanned').checked = true;
+    if (material.value > 0) showModel(material.value);
+  };
+  pickModel(built);
+  element<HTMLElement>('#build').hidden = !clean || !mesh;
+  element('#build').addEventListener('change', () => pickModel(element<HTMLInputElement>('#clean').checked));
   element('h1').addEventListener('pointerenter', () => scramble(element('#wordmark'), 'BEST VIEW'));
 
   flights.addEventListener('change', showCaptures);
@@ -346,7 +362,10 @@ function start(tower: Tower, scan: Scan) {
     m: () => ruled.click(),
     p: () => flights.click(),
     1: () => material.choose(0),
-    2: () => material.choose(mesh ? 1 : -1),
+    2: () => {
+      if (clean && mesh && material.resting === 1) pickModel(!built);    // again for the other model
+      material.choose(hasModel ? 1 : -1);
+    },
     3: () => material.choose(-1),
     ' ': () => strip.toggle(),
   };

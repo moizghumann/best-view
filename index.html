@@ -70,7 +70,13 @@
     </aside>
 
     <section id="view" aria-label="What to draw">
-      <div id="material" role="radiogroup" aria-label="Draw the tower as"><i></i></div>
+      <div id="draw">
+        <div id="material" role="radiogroup" aria-label="Draw the tower as"><i></i></div>
+        <fieldset id="build" aria-label="Which 3D model" hidden>
+          <label><input type="radio" name="build" id="clean" />Clean</label>
+          <label><input type="radio" name="build" id="scanned" />Scanned</label>
+        </fieldset>
+      </div>
       <hr />
       <label><input type="checkbox" id="lamp" checked /><svg class="icon"><use href="#icon-lamp" /></svg><span>Spotlight</span><span class="tip">Colour only what the photo shows<kbd>L</kbd></span></label>
       <label><input type="checkbox" id="flights" /><svg class="icon"><use href="#icon-path" /></svg><span>Flight paths</span><span class="tip">Show where the drone flew<kbd>P</kbd></span></label>
