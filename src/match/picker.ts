@@ -2,7 +2,7 @@ import { Vector3 } from 'three';
 import type { Photo } from '../data/poses.ts';
 
 export const WEIGHTS = { angle: 1 / 20, scale: 1, center: 0.5 };
-export const SWITCH_MARGIN = 0.15;
+export const SWITCH_MARGIN = 0.25;
 const MAX_ANGLE = 60;   // degrees
 /** Added to the score of a photo that something stands in front of. The lattice is see-through, so it can still win. */
 const HIDDEN = 1;
