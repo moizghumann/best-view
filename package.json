@@ -1,8 +1,14 @@
 {
   "name": "best-view",
+  "description": "Look at any part of a cell tower in 3D and get the drone photo that shows it best.",
+  "homepage": "https://tower.moiz.fyi",
+  "repository": "github:moizghumann/best-view",
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",

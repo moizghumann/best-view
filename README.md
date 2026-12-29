@@ -1,88 +1,119 @@
-# Best view
+<h1 align="center">Best View</h1>
 
-A 3D telecom tower beside the drone photo that best matches what you are looking at.
+<p align="center">
+  <b>Look at any part of a cell tower in 3D. Get the drone photo that shows it best.</b>
+</p>
 
-    npm install
-    npm run placeholder    # a made-up tower with 80 placeholder images, in public/tower
-    npm run dev            # http://localhost:5173
-    npm test
+<p align="center">
+  <a href="https://tower.moiz.fyi"><b>Open the live demo</b></a>
+  &nbsp;·&nbsp;
+  <a href="docs/how-it-works.md">How it works</a>
+  &nbsp;·&nbsp;
+  <a href="#run-it">Run it</a>
+  &nbsp;·&nbsp;
+  <a href="https://moiz.fyi">Talk to me</a>
+</p>
 
-For the real tower, put the drone photos in `data/tower/images` and install
-[exiftool](https://exiftool.org). This replaces what is in `public/tower`:
+<a href="https://tower.moiz.fyi">
+  <img src="docs/media/demo.webp" alt="Turning around a 3D cell tower while the matching drone photo updates beside it, then flying to where that photo was taken, switching to the 3D model and playing back the drone's flight" width="100%">
+</a>
 
-    npm run poses          # poses.json, web images and thumbnails from the photos
-    npm run plot           # a top-down plot of them, in data/tower/top-down.png
+<p align="center"><sub>Recorded from the live app. One real tower, 60 m tall, 395 drone photos, 17.8 million points.</sub></p>
 
-To replace the stand-in tower with the real one, install Docker, give it 16 GB of memory or more,
-and then:
+## The problem
 
-    npm run reconstruct full    # most of a night: OpenDroneMap works out the scene from the photos
-    npm run odm full            # writes the point clouds, the 3D model and poses-odm.json
+A drone can photograph a whole tower in one visit. What comes back is a folder of several hundred
+files named `DJI_0407.JPG`. Someone who needs to see one bracket, 40 metres up on the east side, has to
+open photos until they find it.
 
-`tower` in place of `full` uses fewer photos and is done in an hour or two.
+**Best View makes the 3D tower the search box.** Turn it, zoom in on what you care about, and the photo
+that shows it best is already open next to it.
 
-OpenDroneMap is made for land, and a steel lattice is mostly gaps. For a sharper tower, with its
-struts and antennas apart, go on from a finished `full` run:
+## What it does
 
-    scripts/flatten.sh full            # the photos without lens distortion, at full size
-    scripts/tower-points.sh full 1     # points on the tower alone, in more detail
-    scripts/tower-mesh.sh full tower-1 # a 3D model built from those points
-    node --max-old-space-size=12000 scripts/odm-to-poses.ts full tower-1 full
+<table>
+  <tr>
+    <td width="50%"><img src="docs/media/match.webp" alt="The 3D tower on the left, with a line joining a spot on it to the same spot in the matching photo"></td>
+    <td width="50%"><img src="docs/media/photo.webp" alt="A drone photo laid over the 3D scene, lined up with it"></td>
+  </tr>
+  <tr>
+    <td valign="top"><b>Finds the photo as you move.</b> A line joins the spot you are looking at to the same spot in the photo. What the photo covers keeps its colour, and the rest goes grey.</td>
+    <td valign="top"><b>Flies to where it was taken.</b> The real photo is laid over the 3D scene from the drone's own position, so you can see that the two line up.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/media/model.webp" alt="The clean 3D model of the tower, with straight steel bars and flat antenna panels"></td>
+    <td width="50%"><img src="docs/media/flights.webp" alt="The position of every photo drawn around the tower"></td>
+  </tr>
+  <tr>
+    <td valign="top"><b>Turns photos into a 3D model.</b> Switch between the point cloud and a clean model with real bars, pipes and panels. Measure between two points, or download it as an OBJ.</td>
+    <td valign="top"><b>Replays the flight.</b> See where every photo was taken, scrub through all of them, or press play and ride along with the drone.</td>
+  </tr>
+</table>
 
-The last word is the run that the surroundings come from, `full` or `tower`.
+## Where this could go
 
-What is in the viewer now goes further: photos corrected for the drone's movement, a clean 3D model
-fitted to them, and points laid on it. The steps are in [scripts/clean](scripts/clean/README.md).
+The demo is one tower. The same idea fits anything that is inspected by photographing it from every side:
 
-Last, make it quick to load. Do this again after every change to the points, the 3D model or the photos:
+- **Telecom:** check what is mounted, and where, without sending a climber
+- **Energy:** pylons, wind turbines, flare stacks
+- **Construction and property:** façades, roofs and bridges, compared from one visit to the next
 
-    npm run pack
+These are directions, not features that exist today.
 
-It cuts the points into tiles that arrive as the view needs them, in under a third of the space and
-with none left out, and makes lighter copies of the 3D model and the photos. Without it the app
-still works, from the full files.
+## What was hard
 
-To put it online:
+- **The nearest photo is often the wrong one.** It may be pointing somewhere else. Each photo is scored on
+  up to 120 spots of the tower that are in view: does it show them, from the same side, at a similar size?
+  In a test of 1,000 random views, 987 got a photo. The other 13 were mostly near the foot of the tower,
+  where none was taken, and the app says so.
+- **The camera bent the tower.** It reads a picture from top to bottom in 56 ms, and on some flights the
+  drone was climbing at 2.7 m/s. That shifted thin steel by up to 15 cm, enough to break it up in 3D.
+  Solving
+  for that movement halved the error in those photos, from 1.8 to 0.9 pixels.
+- **Millions of points, in a browser.** They are packed into 8 bytes each and streamed in tiles as the view
+  needs them. There is no app server, only static files.
 
-    npm run site
+[How it works](docs/how-it-works.md) has the details, including which parts of the 3D are measured and which are
+modelled.
 
-This fills `site/` with the app and only the files it streams, each under the 25 MB that Cloudflare
-takes. Zooming in uses full-size photos when they are in `public/tower/photos-web` as WebP. The live
-copy is https://tower.moiz.fyi, served by the Cloudflare Worker `best-view-tower`.
+## Run it
 
-The app then shows the real tower. Pick Photo to put a photo on top of the tower from
-where it was taken, and check that the two line up.
+You need [Node.js](https://nodejs.org) 22.18 or newer. This starts the app on a made-up tower with placeholder
+photos, so you don't need any drone data:
 
-The app reads only `poses.json` or `poses-odm.json` in `public/tower`, and the files they name.
-The format is `PosesFile` in `src/data/poses.ts`. To serve them from somewhere else, set `VITE_TOWER_URL`.
+```sh
+npm install
+npm run placeholder
+npm run dev          # http://localhost:5173
+```
 
-In the viewer, the matching photo works as a lamp: what it shows keeps its colours in 3D and the rest
-is grey. Double-click anything to look closer. The bar under the tower has three groups,
-and whatever is on is lit:
+To use your own photos, follow the [data pipeline](docs/data-pipeline.md).
 
-- how the tower is drawn: points, 3D model, or the photo laid over it. Drag the switch to see in between.
-  With the 3D model on, choose between the clean one, built to match the photos, and the scanned one
-- what to add: the spotlight, the flight paths, and measuring between two points
-- the 3D model on screen, to download as an OBJ file
+## What is in here
 
-Along the bottom is a line for every photo, taller the better it matches the view. Point at one to
-preview it, drag along them to fly with the drone, or press play.
+| | |
+|---|---|
+| [`src/match`](src/match) | Works out what you are looking at, and which photo shows it best |
+| [`src/scene`](src/scene) | The 3D view: points, models, light and camera |
+| [`src/data`](src/data) | The data format, and conversions from DJI and OpenDroneMap |
+| [`scripts`](scripts) | Turns a folder of drone photos into what the app loads |
+| [`tests`](tests) | 176 tests, run with `npm test`. None needs the real photos |
 
-Drag to turn around the tower, and drag with shift or the right button to move up and down it. Scroll
-to zoom in on the part of it under the pointer. Zooming out keeps what is in the middle there, until
-the whole tower fits, and zooming in again goes back.
+Built with TypeScript, Three.js and Vite, with no UI framework. The 3D reconstruction uses OpenDroneMap,
+OpenMVS and Python.
 
-Keys: F flies to the photo, left and right open the photos taken before and after it, space plays the
-flights, L turns the spotlight on and off, P shows the flight paths, M measures between two clicks, and
-Escape stops playing, stops measuring, or goes back to the best match. 1, 2 and 3 pick points, model or
-photo, and 2 again changes to the other model.
+**Guides:** [Using the viewer](docs/using-the-viewer.md) · [How it works](docs/how-it-works.md) ·
+[Data pipeline](docs/data-pipeline.md) · [The clean 3D model](scripts/clean/README.md)
 
-While developing, `?data=/another-folder` reads a different tower from `public`, and
-`?tower=stand-in` shows the stand-in.
+## Who made this
 
-- `src/data`: the `poses.json` format, and the conversions from DJI and OpenDroneMap
-- `src/match`: what the view is aimed at, and which photo shows it best
-- `src/scene`: the 3D tower, the capture layer and the camera. `cloud.ts` chooses which points to draw,
-  and `pipeline.ts` lights them and turns each frame into the finished picture. Every frame is drawn at
-  full size. When frames come slowly, a moving view uses fewer points, and a still one uses them all
-- `fixtures`: the made-up tower, used by the tests and by `npm run placeholder`
+I'm [Moiz Ghuman](https://moiz.fyi), a product engineer. I take B2B products from the first product decision
+through design to working software. If you are building something where the hard part is making complex data
+easy to use, [let's talk](https://moiz.fyi).
+
+## Credits and rights
+
+The drone photos are from the
+[Cell Tower, Mavic 2 Pro](https://community.opendronemap.org/t/cell-tower-mavic-2-pro/6295) dataset, shared on the
+OpenDroneMap forum. It states no licence, so the photos, and the images here that show them, are not offered for reuse.
+The code has no open-source licence either. Ask before using it.
