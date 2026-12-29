@@ -175,6 +175,9 @@ export class Viewer {
   /** How much of the tower has come in, from 0 to 1. The opening keeps pace with it. */
   setLoaded(share: number) { this.loaded = share; }
 
+  /** Stops drawing, for when the tower could not be loaded. */
+  stop() { this.renderer.setAnimationLoop(null); }
+
   /** Puts the points in, which the opening has been waiting for. */
   enter(scan: Scan) {
     this.light.fade.value.set(...scan.fade);

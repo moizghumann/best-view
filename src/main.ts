@@ -56,8 +56,12 @@ async function load() {
   if (!tower) {
     throw new Error(`There is no tower data at ${BASE}. Run "npm run placeholder" to make some.`);
   }
-  const { onLoad, enter } = start(tower);
-  enter(await loadScan(tower, onLoad));
+  const { onLoad, enter, stop } = start(tower);
+  const scan = await loadScan(tower, onLoad).catch((error: Error) => {
+    stop();
+    throw error;
+  });
+  enter(scan);
 }
 
 const panel = new Panel();
@@ -386,6 +390,7 @@ function start(tower: Tower) {
 
   return {
     onLoad: (share: number) => viewer.setLoaded(share),
+    stop: () => viewer.stop(),
     enter(scan: Scan) {
       viewer.enter(scan);
       // Picks the photo for the view the opening ends with, so that it is there in time.
