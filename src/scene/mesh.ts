@@ -54,11 +54,11 @@ const SUN = new Vector3(0.88, 0.4, 0.3).normalize();
 
 /** How each material of the clean model looks: its colour, and how sharply it shines. */
 const FINISHES: Record<string, { color: number; shine: number }> = {
-  steel: { color: 0x9a9d9c, shine: 0.35 },
-  galvanised: { color: 0xb4b8b8, shine: 0.5 },
-  plate: { color: 0xa4a8a8, shine: 0.4 },
+  steel: { color: 0xa3a39c, shine: 0.35 },
+  galvanised: { color: 0xb6b7b1, shine: 0.5 },
+  plate: { color: 0xa8a8a1, shine: 0.35 },
   cable: { color: 0x2b2d2f, shine: 0.25 },
-  panel: { color: 0xe6e6e1, shine: 0.2 },
+  panel: { color: 0xeeeeea, shine: 0.15 },
   radio: { color: 0xc6c8c6, shine: 0.2 },
 };
 
@@ -92,7 +92,7 @@ const lit = ({ name, color: own }: MeshStandardMaterial, look: Look) => {
         float sky = 0.5 + 0.5 * n.y;
         float edge = pow(1.0 - max(dot(n, toEye), 0.0), 4.0);
         float glint = pow(max(dot(n, normalize(sun + toEye)), 0.0), 40.0) * shine;
-        vec3 light = vec3(1.0, 0.96, 0.9) * key * 0.85 + mix(vec3(0.10, 0.10, 0.11), vec3(0.34, 0.37, 0.42), sky);
+        vec3 light = vec3(1.0, 0.9, 0.74) * key * 1.45 + mix(vec3(0.13, 0.12, 0.11), vec3(0.40, 0.43, 0.47), sky);
         gl_FragColor = finish(color * light + vec3(glint + edge * shine * 0.18), 1.0);
       }`,
   });
