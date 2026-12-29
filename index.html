@@ -31,8 +31,10 @@
 
     <header id="top">
       <h1 aria-label="Best view"><svg class="icon"><use href="#icon-mark" /></svg><span id="wordmark" aria-hidden="true">BEST VIEW</span></h1>
-      <p id="facts"></p>
-      <a id="download" hidden download>Download OBJ<svg class="icon"><use href="#icon-save" /></svg></a>
+      <div>
+        <p id="facts"></p>
+        <a id="download" hidden download>Download OBJ<svg class="icon"><use href="#icon-save" /></svg></a>
+      </div>
     </header>
 
     <aside id="panel" aria-label="Matching photo">
@@ -51,8 +53,8 @@
           <button id="release" type="button" hidden>Back to best match</button>
         </div>
         <dl>
-          <div><dt>Off your view</dt><dd id="angle"></dd></div>
-          <div><dt>From the drone</dt><dd id="away"></dd></div>
+          <div><dt>Angle off</dt><dd id="angle"></dd></div>
+          <div><dt>Distance</dt><dd id="away"></dd></div>
           <div><dt>Photo</dt><dd id="name"></dd></div>
           <div><dt>Flight</dt><dd id="flight"></dd></div>
         </dl>

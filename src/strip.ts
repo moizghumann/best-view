@@ -2,8 +2,8 @@ import type { Photo } from './data/poses.ts';
 
 const PHOTOS_PER_SECOND = 4;
 /** Pixels between two flights, and above the bars. */
-const GAP = 32;
-const ABOVE = 12;
+const GAP = 24;
+const ABOVE = 16;
 /** How tall the best bar is, in pixels. */
 const TALL = 36;
 /** The height of a bar whose photo does not show what is being looked at, in pixels. */
@@ -197,6 +197,9 @@ export class Strip {
       bar(this.places[i]!, tall, i === this.peeked ? 1 : 0.3 + good * 0.5);
     });
     const [i, j] = [Math.floor(this.at), Math.min(Math.ceil(this.at), this.photos.length - 1)];
+    // The flight on screen has its name lit.
+    const flight = `Flight ${this.photos[Math.round(this.at)]!.flight}`;
+    for (const name of this.names.children) name.classList.toggle('now', name.textContent === flight);
     const place = this.places[i]! + (this.places[j]! - this.places[i]!) * (this.at - i);
     context.clearRect(Math.round((place - 3.5) * ratio), 0, 7 * ratio, height);
     bar(place, TALL * ratio, 1, Math.round(2 * ratio));

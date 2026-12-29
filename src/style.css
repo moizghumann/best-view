@@ -5,12 +5,15 @@
   --quiet: #b5b5b5;
   --page: #0f0f0f;
   --card: #1a1a1a;
-  --raised: #2a2a2a;
-  --raised-more: #343434;
+  --raised: #242424;
+  --raised-more: #2e2e2e;
   --line: rgb(255 255 255 / 0.07);
   --radius: 4px;
-  --gap: 8px;
+  /* Every distance is one of 4, 8, 12, 16, 24 or 32. The margin is the same at the window's edges,
+     between the scene and the photo, and above and below the title. */
+  --gap: 12px;
   --margin: 16px;
+  --header: 56px;
   --mono: 'Geist Mono Variable', ui-monospace, Menlo, monospace;
   --quick: 0.15s cubic-bezier(0.25, 0.1, 0.25, 1);
   --settle: 0.3s cubic-bezier(0.23, 1, 0.32, 1);
@@ -24,6 +27,8 @@
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
+/* A picture without a file yet would show as an empty frame. */
+img:not([src]) { visibility: hidden; }
 
 /* One background everywhere. Pictures give the page its edges, and space and thin lines do the rest. */
 body {
@@ -31,9 +36,9 @@ body {
   height: 100dvh;
   overflow: hidden;
   display: grid;
-  gap: var(--gap) var(--margin);
+  gap: 0 var(--margin);
   padding: 0 var(--margin);
-  grid-template: 56px minmax(0, 1fr) 88px / minmax(0, 1fr) clamp(20rem, 27vw, 50rem);
+  grid-template: var(--header) minmax(0, 1fr) 97px / minmax(0, 1fr) clamp(20rem, 27vw, 50rem);
 }
 
 h1, h2, h3, p, dl, dd, figure { margin: 0; font-weight: 400; }
@@ -45,9 +50,9 @@ symbol .thick { stroke-width: 2; }
 button, #download {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   height: 32px;
-  padding: 0 10px;
+  padding: 0 12px;
   border: 0;
   border-radius: var(--radius);
   background: var(--raised);
@@ -58,20 +63,22 @@ button, #download {
   cursor: pointer;
   transition: background-color var(--quick), opacity var(--quick), scale var(--quick);
 }
-button:hover { background: var(--raised-more); }
+button:hover, #download:hover { background: var(--raised-more); }
 button:active, #download:active { scale: 0.97; }
-button.white, #download { background: var(--white); color: #333; }
-button.white:hover, #download:hover { background: #e4e4e4; }
+button.white { background: var(--white); color: #333; }
+button.white:hover { background: #e4e4e4; }
 :focus-visible { outline: 1.5px solid #fff; outline-offset: 2px; border-radius: var(--radius); }
 
 /* ---- The header ---- */
 
-#top { grid-area: 1 / 1 / 2 / 3; margin: 0 calc(-1 * var(--margin)); padding: 0 var(--margin); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; border-bottom: 1px solid var(--line); font-size: 13px; line-height: 21px; }
+/* The same columns as below it, so each fact starts where one under the photo does. */
+#top { grid-area: 1 / 1 / 2 / 3; display: grid; grid-template-columns: subgrid; align-items: center; font-size: 13px; line-height: 21px; }
+#top > div { position: relative; display: flex; align-items: center; justify-content: flex-end; min-height: 28px; }
 h1 { display: flex; align-items: center; gap: 8px; color: var(--white); font: 400 13px/16px var(--mono); letter-spacing: 1.5px; white-space: pre; cursor: default; }
 #wordmark { opacity: 0.72; }
-#facts { display: flex; gap: 24px; color: var(--quiet); white-space: nowrap; }
-#facts b { font-weight: 400; color: var(--text); margin-right: 6px; }
-#download { grid-column: 3; justify-self: end; height: 28px; padding: 0 8px; font-size: 13px; }
+#facts { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gap); align-items: center; color: var(--quiet); white-space: nowrap; }
+#facts b { font-weight: 400; color: var(--text); margin-right: 4px; }
+#download { position: relative; height: 28px; padding: 0 8px 0 10px; font-size: 13px; }
 
 /* ---- The scene ---- */
 
@@ -103,14 +110,14 @@ body.measuring #canvas { cursor: crosshair; }
 #ruler line { stroke: #fff; stroke-width: 1.25; }
 #ruler circle { fill: #fff; stroke: #000; stroke-width: 1.5; }
 
-/* Notes that float over the scene. */
+/* Notes that float over the scene, made like the control box. */
 #hint, #length, #peek {
   position: fixed;
   top: 0;
   left: 0;
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  background: var(--card);
+  background: var(--page);
   color: var(--quiet);
   font-size: 13px;
   line-height: 16px;
@@ -118,25 +125,25 @@ body.measuring #canvas { cursor: crosshair; }
   pointer-events: none;
   z-index: 4;
 }
-#hint { top: 16px; left: 16px; padding: 6px 8px; color: var(--text); }
-#length { left: 16px; padding: 8px 12px; }
+#hint { top: 12px; left: 12px; padding: 8px 12px; color: var(--text); }
+#length { left: 12px; padding: 8px 12px; }
 #length b { display: block; font: 500 14px/20px 'Inter Variable', system-ui, sans-serif; color: var(--white); }
 #peek { padding: 4px 4px 0; }
 #peek img { display: block; width: 192px; aspect-ratio: 1.5; object-fit: cover; border-radius: 2px; background: #000; }
-#peek figcaption { display: flex; justify-content: space-between; padding: 8px 4px; }
+#peek figcaption { display: flex; justify-content: space-between; padding: 8px; }
 #peek b { font-weight: 400; color: var(--text); }
 
 /* ---- What to draw: a menu at the top right of the scene, beside the photo ---- */
 
-#view { grid-area: 2 / 1; place-self: start end; z-index: 3; margin: 8px; width: 256px; padding: 4px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--page); font-size: 13px; line-height: 21px; user-select: none; -webkit-user-select: none; }
+#view { grid-area: 2 / 1; place-self: start end; z-index: 3; margin: 12px; width: 256px; padding: 4px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--page); font-size: 13px; line-height: 21px; user-select: none; -webkit-user-select: none; }
 /* Three choices in one switch. The lit part slides between them, and can be dragged. */
 #material { position: relative; display: grid; grid-template-columns: repeat(var(--stops, 3), 1fr); padding: 2px; margin-bottom: 4px; border-radius: var(--radius); cursor: pointer; touch-action: none; }
 #material i { position: absolute; top: 2px; bottom: 2px; left: 2px; width: calc((100% - 4px) / var(--stops, 3)); border-radius: 3px; background: var(--raised); }
-#material button { position: relative; justify-content: center; height: 28px; padding: 0; background: none; color: var(--quiet); font: 500 13px/16px 'Inter Variable', system-ui, sans-serif; scale: none; transition: color var(--quick); }
+#material button { position: relative; justify-content: center; height: 28px; padding: 0; background: none; color: var(--quiet); font: 400 13px/16px 'Inter Variable', system-ui, sans-serif; scale: none; transition: color var(--quick); }
 #material button:hover, #material [aria-checked='true'] { color: var(--white); }
 
 /* One way to add something to the scene: plus. The plus turns into a cross that takes it away. */
-#view label { display: flex; align-items: center; justify-content: space-between; padding: 6px 8px; border-radius: 3px; color: var(--quiet); white-space: nowrap; cursor: pointer; transition: opacity var(--quick), color var(--quick), background-color var(--quick); }
+#view label { display: flex; align-items: center; justify-content: space-between; height: 32px; padding: 0 9px 0 12px; border-radius: 3px; color: var(--quiet); white-space: nowrap; cursor: pointer; transition: opacity var(--quick), color var(--quick), background-color var(--quick); }
 #view label:hover { background: rgb(255 255 255 / 0.05); }
 #view input { position: absolute; opacity: 0; pointer-events: none; }
 #view .icon { transition: rotate var(--settle); }
@@ -146,7 +153,7 @@ body.measuring #canvas { cursor: crosshair; }
 
 /* ---- The photo and what it is ---- */
 
-#panel { grid-area: 2 / 2 / 4 / 3; min-height: 0; display: flex; flex-direction: column; gap: var(--gap); overflow-y: auto; scrollbar-width: none; }
+#panel { grid-area: 2 / 2 / 4 / 3; min-height: 0; padding-bottom: 16px; display: flex; flex-direction: column; overflow-y: auto; scrollbar-width: none; }
 #frame { position: relative; flex: none; aspect-ratio: 1.5; overflow: hidden; border-radius: var(--radius); background: var(--card); }
 #frame img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.35s; }
 /* The incoming photo fades in over the outgoing one, so nothing shows through. */
@@ -158,23 +165,25 @@ body.measuring #canvas { cursor: crosshair; }
 #closer:focus-visible { outline-offset: -4px; }
 #message { position: absolute; inset: 0; padding: 32px; display: grid; place-content: center; text-align: center; text-wrap: balance; overflow-wrap: anywhere; color: var(--quiet); }
 
-#about { flex: none; display: grid; gap: var(--gap); }
-#title { display: flex; min-height: 70px; align-items: center; gap: 8px; }
+#about { flex: none; }
+/* Tall enough for two lines, so nothing below moves when the title wraps. */
+#title { display: flex; min-height: 80px; align-items: center; gap: 8px; }
 h2 { flex: 1; min-width: 0; font: 400 16px/24px 'Inter Variable', system-ui, sans-serif; color: var(--white); text-wrap: balance; }
 body.laid #fly, body:not(.laid) #back { display: none; }
-dl { padding: 12px 0; border: solid var(--line); border-width: 1px 0; display: grid; grid-template-columns: repeat(4, auto); gap: var(--gap); }
+/* Four columns that share their edges with the two photos below. */
+dl { padding: 12px 0; border: solid var(--line); border-width: 1px 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gap); }
 dl div { min-width: 0; white-space: nowrap; }
 dt { color: var(--quiet); font-size: 13px; line-height: 21px; }
 dd { font-variant-numeric: tabular-nums; }
 
 /* The other angles fill what is left of the column. */
-#others { flex: 1 0 13rem; min-height: 0; padding: 8px 0 12px; display: flex; flex-direction: column; gap: 8px; }
+#others { flex: 1 0 13rem; min-height: 0; padding-top: 20px; display: flex; flex-direction: column; gap: 8px; }
 h3 { flex: none; font-size: 13px; line-height: 21px; color: var(--quiet); }
 #angles { flex: 1; min-height: 0; }
-#others ul { list-style: none; margin: 0; padding: 0; height: 100%; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 12px 8px; }
+#others ul { list-style: none; margin: 0; padding: 0; height: 100%; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 16px var(--gap); }
 #others li { min-height: 0; }
 #others button { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 0 5px; width: 100%; height: 100%; padding: 0; background: none; text-align: left; font: 400 13px/21px 'Inter Variable', system-ui, sans-serif; }
-#others img { display: block; width: 100%; height: calc(100% - 25px); object-fit: cover; border-radius: 3px; margin-bottom: 4px; }
+#others img { display: block; width: 100%; height: calc(100% - 27px); object-fit: cover; border-radius: var(--radius); margin-bottom: 6px; }
 #others b { font-weight: 400; color: var(--text); }
 #others span { color: var(--quiet); }
 /* What comes next takes the place of the other angles while a flight plays. */
@@ -187,18 +196,19 @@ body.playing #frame img:not(.shown) { transition-delay: 0.12s; transition-durati
 
 #console { grid-area: 3 / 1; display: flex; gap: 24px; min-width: 0; font-size: 13px; line-height: 21px; user-select: none; -webkit-user-select: none; }
 #console > div { position: relative; flex: 1; min-width: 0; }
-#play { flex: none; width: 36px; height: 36px; margin-top: 12px; padding: 0; justify-content: center; }
+#play { flex: none; width: 36px; height: 36px; margin-top: 16px; padding: 0; justify-content: center; }
 #play .wait, #play.playing .go { display: none; }
 #play.playing .wait { display: block; }
 #strip { position: absolute; inset: 0; width: 100%; height: 100%; cursor: ew-resize; touch-action: none; }
-#flight-names span { position: absolute; top: 0; bottom: 0; padding-top: 54px; overflow: hidden; color: var(--quiet); white-space: nowrap; }
+#flight-names span { position: absolute; top: 0; bottom: 0; padding-top: 60px; overflow: hidden; color: var(--quiet); white-space: nowrap; transition: color var(--quick); }
+#flight-names .now { color: var(--text); }
 
 /* With the keyboard on the strip, its names light up. A frame round it would look like a box. */
 #strip:focus-visible { outline: none; }
 #console:has(#strip:focus-visible) #flight-names span { color: var(--white); }
 
-/* While the tower loads, a line under the header fills up. The controls appear with the tower. */
-#top::after { content: ''; position: fixed; top: 55px; left: 0; width: 100%; height: 1px; background: #fff; scale: var(--loaded, 0) 1; transform-origin: left; opacity: 0; transition: scale 0.3s, opacity 0.6s; }
+/* While the tower loads, a line along the top of the window fills up. The controls appear with the tower. */
+#top::after { content: ''; position: fixed; top: 0; left: 0; width: 100%; height: 1px; background: #fff; scale: var(--loaded, 0) 1; transform-origin: left; opacity: 0; transition: scale 0.3s, opacity 0.6s; }
 body.loading #top::after { opacity: 1; }
 #view, #console { transition: opacity 0.6s; }
 body.loading :is(#view, #console) { opacity: 0; pointer-events: none; transition: none; }
@@ -212,22 +222,25 @@ body.loading :is(#view, #console) { opacity: 0; pointer-events: none; transition
 #zoom.near { cursor: grab; }
 #zoom.near:active { cursor: grabbing; }
 #zoom img { width: 100%; height: 100%; object-fit: contain; user-select: none; }
-#zoom p { position: absolute; left: 24px; bottom: 24px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); pointer-events: none; }
-#zoom form { position: absolute; right: 24px; top: 14px; }
+#zoom p { position: absolute; left: var(--margin); bottom: var(--margin); padding: 8px 12px; color: var(--quiet); font-size: 13px; line-height: 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--page); pointer-events: none; }
+#zoom form { position: absolute; right: var(--margin); top: var(--margin); }
+
+/* More room around everything as the window grows. */
+@media (min-width: 94rem) { :root { --margin: 24px; --header: 64px; } }
+@media (min-width: 138rem) { :root { --margin: 32px; --header: 72px; } }
+@media (max-width: 93.99rem) { #facts :last-child:not(b) { display: none; } }
 
 @media (max-width: 52rem) {
-  :root { --margin: 8px; }
-  body { grid-template: 48px minmax(0, 1fr) 44dvh 60px / minmax(0, 1fr); }
-  #top { padding: 0 16px; grid-template-columns: 1fr auto; }
-  #top::after { top: 47px; }
+  body { grid-template: var(--header) minmax(0, 1fr) 47dvh 64px / minmax(0, 1fr); }
+  #top { grid-column: 1; grid-template-columns: 1fr auto; }
   #facts { display: none; }
-  #download { grid-column: 2; }
-  #panel { grid-area: 3 / 1; }
+  #panel { grid-area: 3 / 1; padding: 16px 0 0; }
   #others { flex: none; height: 22rem; }
   #view { place-self: end stretch; width: auto; }
   #view label { display: none; }
   #material { margin: 0; }
-  #console { grid-area: 4 / 1; }
+  #console { grid-area: 4 / 1; gap: 16px; }
+  #play { margin-top: 12px; }
   #flight-names span { font-size: 0; }
 }
 

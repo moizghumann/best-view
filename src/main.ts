@@ -274,12 +274,12 @@ function start(tower: Tower, clouds: Clouds) {
       peek.querySelector('span')!.textContent = `${Math.round(photo.position.y)} m up`;
       const { width, height } = peek.getBoundingClientRect();
       const left = Math.min(Math.max(x - width / 2, 8), innerWidth - width - 8);
-      peek.style.translate = `${left}px ${element('#console').getBoundingClientRect().top - height - 8}px`;
+      peek.style.translate = `${left}px ${element('#console').getBoundingClientRect().top - height - 12}px`;
     },
   });
 
   const facts: [string, string][] = [
-    [(viewer.pointCount / 1e6).toFixed(1), 'million points'],
+    [`${(viewer.pointCount / 1e6).toFixed(1)}M`, 'points'],
     [String(photos.length), tower.source === 'made-up' ? 'placeholder photos' : 'photos'],
     [`${Math.round(tower.height)} m`, 'tall'],
   ];
