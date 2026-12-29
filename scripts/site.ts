@@ -8,8 +8,12 @@
 import { copyFile, link, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { Vector3 } from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { build } from 'vite';
 import type { PosesFile } from '../src/data/poses.ts';
+import { outline } from '../src/scene/mesh.ts';
 import { splitModel } from './split-model.ts';
 
 const LARGEST = 25 * 1024 * 1024;
@@ -38,6 +42,11 @@ if (sheet) await add(sheet.file);
 if (model.cleanLight) await add(model.cleanLight);
 if (model.cleanDownload) await add(model.cleanDownload);
 if (model.cleanLight) {
+  // Working the outline out in the page would hold it up for a tenth of a second.
+  const { buffer } = new Uint8Array(await readFile(join(from, model.cleanLight)));
+  const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(buffer, '');
+  const [x, z] = poses.tower.center;
+  model.cleanReach = outline(scene, new Vector3(x, 0, z));
   // The viewer shows the clean model, so the scanned one stays home.
   delete model.mesh;
   delete model.light;

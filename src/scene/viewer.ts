@@ -246,7 +246,8 @@ export class Viewer {
   }
 
   private async loadModel(url: string) {
-    const model = await loadMesh(url, this.look, this.tower.model?.clean !== undefined);
+    const { clean, cleanReach } = this.tower.model ?? {};
+    const model = await loadMesh(url, this.look, clean !== undefined, cleanReach);
     const step = await this.pipeline.prepare(model.scene, this.camera);
     await new Promise<void>((done) => { this.preparing = { step, done }; });
     model.scene.visible = false;

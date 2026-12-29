@@ -144,8 +144,11 @@ export function outline(scene: Group, center: Vector3): number[] {
   });
 }
 
-/** Loads a model of the tower. The loader itself is only fetched when it is needed. */
-export async function loadMesh(url: string, look: Look, clean: boolean): Promise<Model> {
+/**
+ * Loads a model of the tower. The loader itself is only fetched when it is needed. `known` is the
+ * outline that scripts/site.ts has worked out. Without it, that holds the page up for a moment.
+ */
+export async function loadMesh(url: string, look: Look, clean: boolean, known?: number[]): Promise<Model> {
   const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
   const { MeshoptDecoder } = await import('three/addons/libs/meshopt_decoder.module.js');
   MeshoptDecoder.useWorkers?.(2);                          // unpacks beside the page, not in its way
@@ -158,5 +161,5 @@ export async function loadMesh(url: string, look: Look, clean: boolean): Promise
     if (own.map) own.map.colorSpace = SRGBColorSpace;
     part.material = clean ? lit(own, look) : scanned(own.map, look, reach);
   });
-  return { scene, reach: clean ? outline(scene, look.center.value) : new Array<number>(FLOORS).fill(reach) };
+  return { scene, reach: clean ? known ?? outline(scene, look.center.value) : new Array<number>(FLOORS).fill(reach) };
 }
