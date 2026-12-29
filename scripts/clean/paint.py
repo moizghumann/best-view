@@ -3,14 +3,14 @@ paint.py places in.ply : which points to lay and which measured ones they replac
 paint.py colour J N    : photos J, J+N, ... -> clean/pol/pc{J}.npz
 paint.py merge N in.ply out.ply"""
 from where import FITTED; import sys,os,json,time; a_=sys.argv; import numpy as np
-FIT=('tube','brace','rod','rail','cable','panel','bolt'); CELL=.009; TOP=5; G=132.0566; t0=time.time()
+LAID=('tube','brace','rod','rail','cable','panel','bolt','plate','seam'); CELL=.009; TOP=5; G=132.0566; t0=time.time()
 def say(*x): print(round(time.time()-t0),'s',*x,flush=True)
 if a_[1]=='places':
     src=open(FITTED+'../polish.py').read(); head=src[:src.index('c0=np.array')]; sys.argv=['x',a_[2]]; exec(head)       # P, T, K, N, Q, qk, tri, kinds
-    rng=np.random.default_rng(1); f=np.isin(qk,[kinds.index(k) for k in FIT]); i=np.flatnonzero(f)
+    rng=np.random.default_rng(1); f=np.isin(qk,[kinds.index(k) for k in LAID]); i=np.flatnonzero(f)
     c=np.floor(Q[i]/CELL).astype(np.int64)+2**20; side=(np.abs(N[tri[i]]).argmax(1)*2+(np.take_along_axis(N[tri[i]],np.abs(N[tri[i]]).argmax(1)[:,None],1)[:,0]>0)).astype(np.int64); h=((c[:,0]<<42|c[:,1]<<21|c[:,2])*7+side)      # one per cell and per side, so thin steel keeps both faces
     _,u=np.unique(h,return_index=True); i=i[u]; del c,h,side,u; say(len(i),'places on fitted parts')
-    F=np.load('clean/pol/fill.npz'); e=~np.isin(F['k'],[kinds.index(k) for k in FIT]); X=np.r_[Q[i],F['X'][e]]; n_=np.r_[N[tri[i]].astype(np.float32),F['N'][e]]; k_=np.r_[qk[i],F['k'][e]]; o=np.argsort(X[:,1]//.5*1000+X[:,0],kind='stable'); np.savez('clean/pol/places.npz',X=X[o],N=n_[o],k=k_[o]); say(int(e.sum()),'places on parts set by eye'); del F
+    F=np.load('clean/pol/fill.npz'); e=~np.isin(F['k'],[kinds.index(k) for k in LAID]); X=np.r_[Q[i],F['X'][e]]; n_=np.r_[N[tri[i]].astype(np.float32),F['N'][e]]; k_=np.r_[qk[i],F['k'][e]]; o=np.argsort(X[:,1]//.5*1000+X[:,0],kind='stable'); np.savez('clean/pol/places.npz',X=X[o],N=n_[o],k=k_[o]); say(int(e.sum()),'places on parts set by eye'); del F
     keep=np.load('clean/pol/keep.npy'); q=Q[f]; face=(qk[f]==kinds.index('panel')); del Q; R=.01; c0=np.array([1.2,-.8]); H=5.6; stay=keep.copy()
     def dil(b,r):
         for ax in range(3):
