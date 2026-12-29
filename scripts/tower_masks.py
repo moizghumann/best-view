@@ -116,7 +116,7 @@ def name_mask(found):
     return found[0][:-len(found[2])] + struct.pack('<Q', len(mask)) + mask
 
 
-made, changed = re.subn(rb'([^/]+)\.tif(\x05\0{7}/code)', name_mask, made)
+made, changed = re.subn(rb'([^/]{1,80})\.tif(\x05\0{7}/code)', name_mask, made)
 assert changed == len(share), (changed, len(share))
 with open(f'{out}/scene.mvs', 'wb') as file:
     file.write(made)
