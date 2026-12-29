@@ -68,8 +68,9 @@ and whatever is on is lit:
 Along the bottom is a line for every photo, taller the better it matches the view. Point at one to
 preview it, drag along them to fly with the drone, or press play.
 
-Drag to turn around the tower, scroll to zoom towards the part of it under the pointer, and drag with
-shift to move up and down it.
+Drag to turn around the tower, and drag with shift or the right button to move up and down it. Scroll
+to zoom in on the part of it under the pointer. Zooming out keeps what is in the middle there, until
+the whole tower fits, and zooming in again goes back.
 
 Keys: F flies to the photo, left and right open the photos taken before and after it, space plays the
 flights, L turns the spotlight on and off, P shows the flight paths, M measures between two clicks, and

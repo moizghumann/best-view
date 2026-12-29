@@ -13,9 +13,8 @@ export interface SolidPart {
 const LOWEST = -40;
 const HIGHEST = 140;
 const MIDDLE = 0.5;
-/** Metres. Nothing real is this close to a drone, and anything this close to a target is part of it. */
-const AT_THE_LENS = 2;
-const SAME_THING = 5;
+/** Metres from the centre line. The mounts for the antennas end before this. */
+const TOWER_REACH = 7;
 /** The outline is judged from every so many points, and leaves out the few that stick out furthest. */
 const OUTLINE_STEP = 7;
 const MOST = 0.8;
@@ -70,6 +69,16 @@ class Grid {
     const bits = new Uint8Array(Math.ceil(this.full.length / 8));
     this.full.forEach((full, i) => { bits[i >> 3]! |= full << (i & 7); });
     return [{ low: this.low.toArray(), size: this.size, cell: this.cell }, bits];
+  }
+
+  /** The middle of every full cell. */
+  middles(): Vector3[] {
+    const { low, cell, size: [nx, ny, nz] } = this;
+    const all: Vector3[] = [];
+    for (let y = 0; y < ny; y++) for (let z = 0; z < nz; z++) for (let x = 0; x < nx; x++) {
+      if (this.full[this.index(x, y, z)]) all.push(new Vector3(x + 0.5, y + 0.5, z + 0.5).multiplyScalar(cell).add(low));
+    }
+    return all;
   }
 
   private index(x: number, y: number, z: number) {
@@ -189,12 +198,11 @@ export class Solid {
   /** Whether a point is inside the tower, in a gap between its struts too. */
   inTower(point: Vector3): boolean { return this.outline.holds(point); }
 
-  /** Whether something stands well in front of `to`, seen from `from`. */
-  hides(from: Vector3, to: Vector3): boolean {
-    const direction = to.clone().sub(from);
-    const distance = direction.length();
-    const hit = this.cast(from, direction.divideScalar(distance), AT_THE_LENS);
-    return hit !== null && hit.distanceTo(from) < distance - SAME_THING;
+  /** Places spread evenly over the tower, one for each cell of it, `lowest` metres up and higher. */
+  towerCells(lowest: number): Vector3[] {
+    const { center } = this.outline;
+    return this.grids[0]!.middles().filter((at) =>
+      at.y - center.y > lowest && Math.hypot(at.x - center.x, at.z - center.z) < TOWER_REACH);
   }
 
   /** The first thing a ray meets, or null. `start` skips the first metres. */

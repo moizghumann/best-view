@@ -4,14 +4,16 @@ import type { Scan } from '../data/scan.ts';
 import type { View } from '../match/picker.ts';
 import type { Solid } from '../match/solid.ts';
 import { nearestAround } from '../match/nearest.ts';
+import { spotsIn } from '../match/spots.ts';
 import { findTarget } from '../match/target.ts';
 import { Captures } from './captures.ts';
 import { CloudView } from './cloud.ts';
 import { aimPoint, fittedFov, flightPath } from './framing.ts';
-import { DAYLIGHT, lampOf, makeLight, makeLook, NO_MODEL, type Light, type Look } from './look.ts';
+import { DAYLIGHT, lampOf, makeLight, makeLook, type Light, type Look } from './look.ts';
 import { loadMesh, type Model } from './mesh.ts';
 import { Pipeline, type Shift } from './pipeline.ts';
 import { Rig } from './rig.ts';
+import { Sweep, type Wanted } from './sweep.ts';
 
 const SETTLE_MS = 150;
 /** How long a flight takes: at least this, and more for every metre. */
@@ -34,6 +36,10 @@ const FINEST = 1;
 const COARSEST = 2;
 /** A very large window is drawn a little less finely, so that it moves as smoothly as a small one. */
 const MOST_PIXELS = 7e6;
+/** Lower than this, in metres, is the ground and what stands on it. */
+const LOWEST_SPOT = 1;
+/** How much of a frame may go into getting a model ready before it is asked for. */
+const PREPARE_MS = 5;
 /** How close to a point a click has to be. */
 const CLICK_PIXELS = 5;
 /** Frames drawn before the opening starts. */
@@ -41,15 +47,14 @@ const WARM_UP = 3;
 /** How long the scene takes to appear, in seconds. */
 const REVEAL = 4.6;
 const REVEALED = 5;
-/** The edge between model and points starts at this height, and follows the slider this closely. */
-const LOWEST = -12;
-const FRONT_MS = 90;
 /** Slower than this and moving views are drawn with fewer points. */
 const SLOW_FRAME_MS = 24;
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 /** On a phone, or where data is dear. */
 const lightly = () => matchMedia('(pointer: coarse) and (max-width: 64rem)').matches
   || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData === true;
+
+type Kind = 'clean' | 'scanned';
 
 interface Events {
   /** The view has moved. `target` is what it looks at, or null when it faces away. */
@@ -63,6 +68,8 @@ interface Events {
   onHover(photo: Photo | null, x: number, y: number): void;
   /** A point of the scene was clicked while measuring. */
   onPoint(point: Vector3): void;
+  /** A 3D model was asked for that is still on its way, or it has come. */
+  onWait(waiting: boolean): void;
 }
 
 export class Viewer {
@@ -80,6 +87,8 @@ export class Viewer {
   private readonly rig: Rig;
   private readonly cloud: CloudView;
   private readonly solid: Solid;
+  /** Places spread over the tower, to tell what a view shows of it. */
+  private readonly cells: Vector3[];
   /** Clicks pick points instead of moving the view. */
   measuring = false;
   private readonly look: Look;
@@ -104,11 +113,15 @@ export class Viewer {
   private flight: ((now: number) => void) | null = null;
   /** Where the drone is along a flight being played, and whether the view goes with it. */
   private ride: { eye: Vector3; aim: Vector3; follow: boolean; ending?: boolean } | null = null;
-  private readonly models = new Map<string, Promise<Model>>();
-  private model: Model | null = null;
-  private wanted = '';
-  /** How much of the tower is drawn as the model, from the ground up: 0 to 1. */
-  private modelShare = 0;
+  /** The 3D models: where each comes from, and what has become of it. */
+  private readonly models: Partial<Record<Kind, { url: string; coming?: Promise<void>; failed?: boolean; model?: Model }>> = {};
+  /** What is left to do before a model can be drawn without a hitch. */
+  private preparing: { step: () => boolean; done: () => void; finished: Promise<void> } | null = null;
+  private readonly sweep: Sweep;
+  private wanted: Wanted = { share: 0, scanned: false };
+  private waiting = false;
+  /** The points and the models are changing places. */
+  private changing = false;
 
   constructor(canvas: HTMLCanvasElement, stage: HTMLElement, tower: Tower, scan: Scan, events: Events) {
     this.canvas = canvas;
@@ -127,6 +140,11 @@ export class Viewer {
     this.cloud.eager = !light;
     this.finest = light ? 1.4 : FINEST;
     this.solid = scan.solid;
+    this.sweep = new Sweep(tower.height);
+    const { clean, mesh } = tower.model ?? {};
+    if (clean) this.models.clean = { url: clean };
+    if (mesh) this.models.scanned = { url: mesh };
+    this.cells = scan.solid.towerCells(LOWEST_SPOT);
     this.scene.add(this.cloud.group);
     this.captures = new Captures(tower, this.pipeline, () => { this.dirty = true; });
     this.over.add(this.captures.group);
@@ -143,8 +161,8 @@ export class Viewer {
     this.renderer.setAnimationLoop((now) => this.tick(now));
   }
 
-  /** Whether something stands between where a photo was taken and a point. */
-  readonly hides = (photo: Photo, target: Vector3) => this.solid.hides(photo.position, target);
+  /** What of the tower a view shows. */
+  readonly spots = (view: View) => spotsIn(view, this.cells, this.tower.center);
 
   /** Where a point falls in the window, or null when it is behind the view. */
   readonly project = (point: Vector3) => {
@@ -182,25 +200,38 @@ export class Viewer {
   }
 
   /**
-   * Draws the tower as a 3D model up to a height, and as points above it. A model is loaded the
-   * first time it is asked for. `clean` says that it was built, and not scanned.
+   * Draws a share of the tower as a 3D model, from the ground up, and the rest as points. `scanned`
+   * picks the model made from the photos over the clean one. The change waits for the model.
    */
-  async setModel(url: string, clean: boolean, share: number) {
-    if (share === this.modelShare && url === this.wanted) return;
-    this.modelShare = share;
-    this.wanted = url;
-    if (!this.models.has(url)) this.models.set(url, loadMesh(url, this.look, clean));
-    const model = await this.models.get(url)!;
-    if (this.wanted !== url) return;                       // another one was asked for meanwhile
-    if (this.model !== model) {
-      if (this.model) this.scene.remove(this.model.scene);
-      this.scene.add(model.scene);
-      this.model = model;
-      this.look.modelReach.value = model.reach;
-    }
-    const { modelFront } = this.look;
-    if (modelFront.value === NO_MODEL) modelFront.value = LOWEST;
-    this.dirty = true;
+  setModel(scanned: boolean, share: number) {
+    this.wanted = { share, scanned };
+    if (share) this.fetchModel(scanned ? 'scanned' : 'clean');
+  }
+
+  /** Loads a model, if that has not been done, so that it is there when it is asked for. */
+  fetchModel(kind: Kind) {
+    const own = this.models[kind];
+    if (!own || own.coming) return;
+    own.failed = false;
+    own.coming = this.loadModel(own.url, kind).catch((error: Error) => {
+      console.warn(`The 3D model could not be loaded. ${error.message}`);
+      own.failed = true;
+      delete own.coming;                                   // asking for it again tries again
+    });
+  }
+
+  private async loadModel(url: string, kind: Kind) {
+    const model = await loadMesh(url, this.look, kind === 'clean');
+    const step = await this.pipeline.prepare(model.scene, this.camera);
+    while (this.preparing) await this.preparing.finished;
+    let done = () => {};
+    const finished = new Promise<void>((resolve) => { done = resolve; });
+    this.preparing = { step, done, finished };
+    await finished;
+    model.scene.visible = false;
+    this.scene.add(model.scene);
+    this.look[kind === 'clean' ? 'cleanReach' : 'scanReach'].value = model.reach;
+    this.models[kind]!.model = model;
   }
 
   /**
@@ -362,7 +393,7 @@ export class Viewer {
       this.rig.adopt();
     }
 
-    const moving = !this.settled;
+    const moving = !this.settled || this.changing;
     if (moving && passed < 500) {
       if (passed > SLOW_FRAME_MS) this.coarse = Math.min(this.coarse * 1.1, COARSEST);
       else if (passed < 13) this.coarse = Math.max(this.coarse * 0.98, this.finest);
@@ -378,22 +409,51 @@ export class Viewer {
     }
   }
 
+  /** Spends a small part of a frame on getting a model ready. Gives false once it is. */
+  private prepareOn(): boolean {
+    const until = performance.now() + PREPARE_MS;
+    while (performance.now() < until) if (!this.preparing!.step()) return false;
+    return true;
+  }
+
+  /** Steps the change between the points and the models, and gets the models before they are asked for. */
+  private sweepModels(passed: number) {
+    const { sweep, look, wanted, models: { clean, scanned } } = this;
+    const ready = { clean: !!clean?.model, scanned: !!scanned?.model };
+    this.changing = sweep.step(wanted, ready, passed, calm());
+    if (this.changing) {
+      look.modelFront.value = sweep.model;
+      look.scanFront.value = sweep.scan;
+      const { uses } = sweep;
+      if (clean?.model) clean.model.scene.visible = uses.clean;
+      if (scanned?.model) scanned.model.scene.visible = uses.scanned;
+      this.dirty = true;
+    }
+    const chosen = wanted.scanned ? scanned : clean;
+    const waiting = wanted.share > 0 && !chosen?.model && !chosen?.failed;
+    if (waiting !== this.waiting) this.events.onWait(this.waiting = waiting);
+
+    // Never while something moves, unless the person is waiting for it.
+    if (this.preparing && (waiting || (this.settled && !this.changing)) && !this.prepareOn()) {
+      const { done } = this.preparing;
+      this.preparing = null;
+      done();
+    }
+    if (look.reveal.value < REVEALED || !this.settled || !this.cloud.eager) return;
+    if (!clean?.failed) this.fetchModel('clean');
+    if ((ready.clean || !clean || clean.failed) && this.cloud.idle && !scanned?.failed) this.fetchModel('scanned');
+  }
+
   /** Steps the opening, the change of lamp, and the change between points and model. */
   private animate(now: number, passed: number) {
-    const { reveal, modelFront } = this.look;
+    const { reveal } = this.look;
     const lens = this.sharp ? 0 : LENS;
     if (this.lens !== lens) {
       this.lens += (lens - this.lens) * (1 - Math.exp(-passed / LENS_MS));
       if (Math.abs(this.lens - lens) < LENS * 0.01) this.lens = lens;
       this.dirty = true;
     }
-    if (modelFront.value !== NO_MODEL) {
-      const end = LOWEST + this.modelShare * (this.tower.height + 12 - LOWEST);
-      const left = end - modelFront.value;
-      if (left) this.dirty = true;
-      if (Math.abs(left) < 0.05) modelFront.value = this.modelShare ? end : NO_MODEL;
-      else modelFront.value += left * (calm() ? 1 : 1 - Math.exp(-passed / FRONT_MS));
-    }
+    this.sweepModels(passed);
     if (this.captures.step(calm() ? Infinity : Math.min(passed, 100))) this.dirty = true;
     if (reveal.value < REVEALED) {
       this.bornAt ||= now;
@@ -413,7 +473,10 @@ export class Viewer {
     const direction = this.camera.getWorldDirection(new Vector3());
     const { center, height } = this.tower;
     return [
-      { position: this.camera.position.clone(), vfov: this.fov() },
+      {
+        position: this.camera.position.clone(), quaternion: this.camera.quaternion.clone(),
+        vfov: this.fov(), aspect: this.camera.aspect,
+      },
       findTarget(this.camera.position, direction, this.solid, center, height)];
   }
 

@@ -3,6 +3,7 @@ import {
   type MeshStandardMaterial, type Texture,
 } from 'three';
 import { FLOORS, type Look } from './look.ts';
+import { BAND } from './sweep.ts';
 
 /** A model to draw in place of the points, and how far out it replaces them at each height. */
 export interface Model { scene: Group; reach: number[] }
@@ -25,24 +26,33 @@ const FINISH = /* glsl */`
     return vec4(pow(max(color, 0.0), vec3(1.0 / 2.4)) * 1.055 - 0.055, ofTower);
   }`;
 
+/** Leaves out what another way of drawing shows, with a grain where the two meet. */
+const SHARE = /* glsl */`
+  uniform float modelFront;
+  uniform float scanFront;
+  float heightHere(float y) {
+    float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    return y + (grain - 0.5) * ${BAND.toFixed(1)};
+  }`;
+
 /** The photos already hold the light and shadow, so a scanned model is drawn with none of its own. */
 const scanned = (map: Texture | null, look: Look, reach: number) => new ShaderMaterial({
   side: DoubleSide,
   blending: NoBlending,
-  uniforms: { center: look.center, modelFront: look.modelFront, reach: { value: reach }, map: { value: map }, plain: { value: map ? 0 : 1 } },
+  uniforms: { center: look.center, modelFront: look.modelFront, scanFront: look.scanFront, reach: { value: reach }, map: { value: map }, plain: { value: map ? 0 : 1 } },
   vertexShader: VERTEX,
   fragmentShader: /* glsl */`
     ${FINISH}
     uniform sampler2D map;
+    ${SHARE}
     uniform float plain;
-    uniform float modelFront;
     uniform float reach;
     uniform vec3 center;
     varying vec2 vUv;
     varying vec3 vWorld;
     void main() {
       float out_ = distance(vWorld.xz, center.xz);
-      if (vWorld.y > modelFront || out_ > reach) discard;
+      if (heightHere(vWorld.y) > min(modelFront, scanFront) || out_ > reach) discard;
       vec3 color = mix(texture2D(map, vUv).rgb, vec3(0.35), plain);
       float onTower = 1.0 - smoothstep(6.0, 9.0, out_);
       gl_FragColor = finish(color, step(0.5, onTower * smoothstep(1.5, 3.0, vWorld.y)));
@@ -70,6 +80,7 @@ const lit = ({ name, color: own }: MeshStandardMaterial, look: Look) => {
     blending: NoBlending,
     uniforms: {
       modelFront: look.modelFront,
+      scanFront: look.scanFront,
       color: { value: known ? new Color(known.color) : own },
       shine: { value: known?.shine ?? 0.25 },
       sun: { value: SUN },
@@ -79,12 +90,13 @@ const lit = ({ name, color: own }: MeshStandardMaterial, look: Look) => {
       ${FINISH}
       uniform vec3 color;
       uniform float shine;
+      ${SHARE}
       uniform vec3 sun;
-      uniform float modelFront;
       varying vec3 vWorld;
       varying vec3 vNormal;
       void main() {
-        if (vWorld.y > modelFront) discard;
+        float height = heightHere(vWorld.y);
+        if (height > modelFront || height < scanFront) discard;
         vec3 toEye = normalize(cameraPosition - vWorld);
         vec3 n = normalize(vNormal);
         if (dot(n, toEye) < 0.0) n = -n;
@@ -139,6 +151,7 @@ export function outline(scene: Group, center: Vector3): number[] {
 export async function loadMesh(url: string, look: Look, clean: boolean): Promise<Model> {
   const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
   const { MeshoptDecoder } = await import('three/addons/libs/meshopt_decoder.module.js');
+  MeshoptDecoder.useWorkers?.(2);                          // unpacks beside the page, not in its way
   const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url);
   const { min, max } = new Box3().setFromObject(scene);
   const reach = Math.min(max.x - min.x, max.z - min.z) / 2;

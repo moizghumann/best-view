@@ -1,7 +1,7 @@
 import {
   DepthTexture, FloatType, HalfFloatType, LinearFilter, NearestFilter, NoBlending, OrthographicCamera, Mesh,
   Matrix4, PlaneGeometry, RGBAFormat, Scene, ShaderMaterial, UnsignedByteType, Vector2, Vector3, WebGLRenderTarget,
-  type IUniform, type PerspectiveCamera, type TextureDataType, type WebGLRenderer,
+  type IUniform, type Object3D, type PerspectiveCamera, type Texture, type TextureDataType, type WebGLRenderer,
 } from 'three';
 import { LIGHT_GLSL, type Light } from './look.ts';
 
@@ -259,6 +259,37 @@ export class Pipeline {
     this.resolution.value.set(w, h);
     this.shade.material.uniforms.reach!.value = Math.max(pixelRatio * 0.8, 1);
     this.samples = 0;
+  }
+
+  /**
+   * Gets the graphics card ready for something it has not drawn yet, so that its first frame is as
+   * quick as any other. Does it bit by bit: each call of the function it gives does one part, and
+   * gives false once there is nothing left.
+   */
+  async prepare(scene: Object3D, camera: PerspectiveCamera): Promise<() => boolean> {
+    const { renderer, solid, probe } = this;
+    renderer.setRenderTarget(solid);
+    const compiled = renderer.compileAsync(scene, camera);
+    renderer.setRenderTarget(null);
+    await compiled;
+    const parts: Mesh[] = [];
+    scene.traverse((part) => { if (part instanceof Mesh) parts.push(part); });
+    const jobs = parts.flatMap((part) => {
+      const map = (part.material as ShaderMaterial).uniforms.map?.value as Texture | null | undefined;
+      return [...(map ? [() => renderer.initTexture(map)] : []), () => {
+        const { frustumCulled, parent } = part;
+        part.frustumCulled = false;
+        renderer.setRenderTarget(probe);
+        renderer.render(part, camera);
+        renderer.setRenderTarget(null);
+        part.frustumCulled = frustumCulled;
+        part.parent = parent;
+      }];
+    });
+    return () => {
+      jobs.shift()?.();
+      return jobs.length > 0;
+    };
   }
 
   /** Whether standing still would still improve the picture. */

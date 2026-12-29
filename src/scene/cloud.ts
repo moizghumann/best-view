@@ -4,7 +4,8 @@ import {
 } from 'three';
 import { BLOCKS, blockStart, LEVELS, STRIDE, type PackedCloud } from '../data/pack.ts';
 import { PARTS, type Part, type Scan } from '../data/scan.ts';
-import { LOOK_GLSL, type Look } from './look.ts';
+import { FLOORS, LOOK_GLSL, type Look } from './look.ts';
+import { BAND } from './sweep.ts';
 
 /**
  * How one picture is taken. `perMetre` is how many pixels a metre fills one metre away. `apart` is
@@ -40,7 +41,7 @@ const VERTEX = /* glsl */`
 
   void main() {
     vec3 world = origin + spot.xyz * unit;
-    if (replaced(world)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+    if (replaced(world, chance())) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
 
     // The tower draws itself from the ground up, then the land spreads out from its foot.
     float shown = 1.0;
@@ -99,10 +100,12 @@ class DrawnCloud {
   private readonly buffer: WebGLBuffer;
   private readonly many: WEBGL_multi_draw | null;
   private readonly material: ShaderMaterial;
+  private readonly look: Look;
   private readonly batches = new Map<number, Batch>();
   drawn = 0;
 
   constructor(cloud: PackedCloud, part: Part, first: Uint16Array, look: Look, renderer: WebGLRenderer) {
+    this.look = look;
     const gl = this.gl = renderer.getContext() as WebGL2RenderingContext;
     this.many = gl.getExtension('WEBGL_multi_draw');
     this.buffer = gl.createBuffer()!;
@@ -158,6 +161,22 @@ class DrawnCloud {
     tile.have = to;
   }
 
+  /** Whether a model stands in for a whole tile, so that none of its points needs a look. */
+  private replaced({ center: { x, y, z }, radius }: Sphere): boolean {
+    const { center, modelFront, scanFront, cleanReach, scanReach } = this.look;
+    if (y + radius + BAND > modelFront.value) return false;
+    const reaches = [
+      ...(y + radius + BAND > scanFront.value ? [cleanReach.value] : []),
+      ...(y - radius - BAND < scanFront.value ? [scanReach.value] : []),
+    ];
+    const out = Math.hypot(x - center.value.x, z - center.value.z) + radius;
+    const storey = (at: number) => MathUtils.clamp(Math.floor(at), 0, FLOORS - 1);
+    for (let at = storey(y - radius); at <= storey(y + radius); at++) {
+      if (reaches.some((reach) => reach[at]! <= out)) return false;
+    }
+    return true;
+  }
+
   /** Chooses which points of which tiles to draw. */
   choose({ camera, perMetre, apart, smallest }: Shot, frustum: Frustum) {
     const { uniforms } = this.material;
@@ -173,7 +192,7 @@ class DrawnCloud {
       const spread = gap * perMetre / away;
       tile.spread = spread;
       tile.away = seen ? away : Infinity;
-      if (!seen) continue;
+      if (!seen || this.replaced(sphere)) continue;
       // As many blocks as leave the points far enough apart, each point wider for the missing ones.
       const blocks = MathUtils.clamp(Math.ceil((spread / apart) ** 2 * BLOCKS), 1, have);
       // Points of nearly the same width are drawn together.
@@ -228,6 +247,9 @@ export class CloudView {
 
   /** How many points the last picture used. */
   get drawn() { return this.parts.tower.drawn + this.parts.surroundings.drawn; }
+
+  /** Whether nothing is being fetched, because it is all there or nothing needs it. */
+  get idle() { return !this.busy && !this.arrived.length; }
 
   /** Gets ready for one picture, which also decides what to fetch next. */
   choose(shot: Shot) {

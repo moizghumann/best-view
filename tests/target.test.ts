@@ -42,9 +42,11 @@ test('looking away from the tower has no target', () => {
   expect(target(from, from.clone().add(new Vector3(0, 0, 10)))).toBeNull();
 });
 
-test('the tower hides what is behind it, but not its own near side', () => {
-  const from = center.clone().add(new Vector3(20, 10, 0));
-  expect(solid.hides(from, center.clone().add(new Vector3(-20, 10, 0)))).toBe(true);
-  expect(solid.hides(from, center.clone().add(new Vector3(2, 10, 0)))).toBe(false);
-  expect(solid.hides(from, center.clone().add(new Vector3(10, 10, 30)))).toBe(false);
+test('the places on the tower are spread over all of it, and none lies off it', () => {
+  const cells = solid.towerCells(1);
+  for (let y = 2; y < height; y += 2) expect(cells.some((cell) => Math.abs(cell.y - y) <= 1)).toBe(true);
+  for (const { x, y, z } of cells) {
+    expect(y).toBeGreaterThan(1);
+    expect(Math.hypot(x - center.x, z - center.z)).toBeLessThan(7);
+  }
 });
